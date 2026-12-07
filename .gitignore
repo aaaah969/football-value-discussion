@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+catboost_info/
+.streamlit/secrets.toml
+# raw Kaggle files (too large for GitHub; see data/README.md)
+data/*.csv
+data/raw_download/
+# pickles the pipeline scripts write locally
+data/processed/*.pkl

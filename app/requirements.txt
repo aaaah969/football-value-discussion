@@ -1,0 +1,6 @@
+# Streamlit Community Cloud reads this file (it looks next to the entry file first).
+# Only what the Fair value check page needs, pinned to the versions it was built and tested with.
+# The page reads saved predictions (models/fv_*.csv.gz); no model is loaded or run.
+streamlit==1.68.0
+pandas==3.1.2
+numpy==2.4.6
