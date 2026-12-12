@@ -38,6 +38,7 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 | `src/` | shared code: `config.py`, `features_v2.py` and `features_v3.py` (snapshot features and their leakage rules), `ranges_v3.py` (80% range) |
 | `scripts/build_fair_value_data.py` | reloads the model, checks it reproduces the saved 2026 predictions, and writes `models/fv_*` |
 | `tests/` | tests for the app logic and the feature leakage rules |
+| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (67 pages): every report-notebook cell and app file explained line by line, with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
 
 ## Run the app
 
