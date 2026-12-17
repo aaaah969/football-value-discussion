@@ -110,7 +110,7 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
-60 tests: app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+64 tests: the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
 (`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
 all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
 inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required

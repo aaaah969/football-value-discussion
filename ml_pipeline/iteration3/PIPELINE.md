@@ -55,7 +55,7 @@ Model rationale:
 ## Test strategy approval and an incident (2026-12-06)
 - The user approved a new test strategy on 2026-12-05 (temporal holdout) and Gate A of this iteration on 2026-12-06.
   The 2026 snapshot gets its own guard record in this folder; no override of the iteration-1 lock is needed.
-- Incident: the approval line in `ml_pipeline/PIPELINE.md` was first worded as an override of "final test". The guard read
+- Incident: the approval line in `ml_pipeline/PIPELINE.md` was first worded so that the guard took it as an unlock of the iteration-1 test set. The guard read
   it as permission to score the iteration-1 test set again, so two runs of the test suite (`tests/test_src.py`, which
   calls `src/evaluate.py`) re-scored it: `.guard_state.json` test_touches 1 → 3. Same frozen iteration-1 model, same
   R² 0.7335; no model, feature or setting was chosen from it. With the user's OK the line was reworded on 2026-12-06,
