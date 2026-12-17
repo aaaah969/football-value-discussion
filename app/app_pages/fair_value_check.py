@@ -12,6 +12,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import fair_value as FV  # noqa: E402
 import fv_charts as FC  # noqa: E402
+import player_images as PI  # noqa: E402
 
 VIEWS = {"market": ":material/scatter_plot: Market board", "player": ":material/person_search: Player view",
          "trust": ":material/verified: Can you trust it?"}
@@ -47,6 +48,11 @@ def honesty() -> dict:
 @st.cache_data(show_spinner=False)
 def league_names() -> dict[str, str]:
     return FV.load_league_names()
+
+
+@st.cache_data(show_spinner=False)
+def photo_credits() -> dict:
+    return PI.load_credits()
 
 
 P, NAMES = players(), league_names()
@@ -251,16 +257,28 @@ def player_view() -> None:
 
     row = P.loc[pid]
     v = FV.VERDICTS[row["verdict"]]
-    st.header(row["name"], anchor=False)
-    with st.container(horizontal=True, gap="small"):
-        st.badge(v.label, icon=f":material/{v.icon}:", color=v.color)
-        st.badge(row["club"], icon=":material/shield:", color="gray")
-        st.badge(NAMES.get(row["league_id"], row["league_id"]), icon=":material/trophy:", color="gray")
-        role = row["sub_position"] if isinstance(row["sub_position"], str) else row["position"]
-        st.badge(f"{role}, {row['age']:.0f} years", icon=":material/person:", color="gray")
-        if isinstance(row["country"], str):
-            st.badge(row["country"], icon=":material/flag:", color="gray")
-    st.markdown(FV.player_story(row))
+    photo, info = st.columns([1, 6], gap="medium")
+    with photo:
+        st.image(PI.image_for(pid), width=132)
+        credit = PI.credit_for(pid, photo_credits())
+        if credit:
+            st.caption(f"[{credit.text()}]({credit.source_page})" if credit.source_page else credit.text())
+    with info:
+        st.header(row["name"], anchor=False)
+        with st.container(horizontal=True, gap="small"):
+            st.badge(v.label, icon=f":material/{v.icon}:", color=v.color)
+            st.badge(row["club"], icon=":material/shield:", color="gray")
+            st.badge(NAMES.get(row["league_id"], row["league_id"]), icon=":material/trophy:", color="gray")
+            role = row["sub_position"] if isinstance(row["sub_position"], str) else row["position"]
+            st.badge(f"{role}, {row['age']:.0f} years", icon=":material/person:", color="gray")
+            if isinstance(row["country"], str):
+                st.badge(row["country"], icon=":material/flag:", color="gray")
+        st.markdown(FV.player_story(row))
+        if st.button("Try a what-if", icon=":material/tune:", key=f"fv_whatif_{pid}",
+                     help="Open the Value predictor with this player and change his numbers."):
+            st.session_state.vp_player = int(pid)
+            st.session_state.vp_view = "whatif"
+            st.switch_page("app_pages/value_predictor.py")
 
     with st.container(border=True):
         card_header("Where his value sits",

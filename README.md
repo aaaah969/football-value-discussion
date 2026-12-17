@@ -26,7 +26,7 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 | Folder / file | Content |
 |---|---|
 | [`report/project_report.pdf`](report/project_report.pdf) | **the final project report** (28 pages): Tasks 1–4, iteration 3 and the app. Also as `project_report.html` and `project_report.ipynb`, with its tables and figures in `report/report_output/` |
-| `app/` | the Streamlit app: `streamlit_app.py` (entry), `app_pages/fair_value_check.py` (the page), `fair_value.py` and `fv_charts.py` (tested logic), `requirements.txt` (what the app needs) |
+| `app/` | the Streamlit app: `streamlit_app.py` (entry), `app_pages/fair_value_check.py` and `app_pages/value_predictor.py` (the pages), `fair_value.py`, `fv_charts.py`, `predictor_view.py` and `player_images.py` (tested logic), `assets/` (photo placeholder, `players/` photos and credits), `static/fonts/` (local fonts), `requirements.txt` (what the app needs) |
 | `.streamlit/config.toml` | the app theme |
 | `models/fv_*` | what the app reads: every 2026 player with Transfermarkt value, model value, 80% range, verdict, top-6 reasons and value history |
 | `models/it3_lightgbm.txt` · `models/it3_spread.txt` | the trained LightGBM model and the spread model used for the 80% range |
@@ -35,9 +35,10 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 | `data/processed/it3_test.csv.gz` | the 2026 test snapshot (19,364 rows × 45 columns); it was scored once and is locked |
 | `ml_pipeline/iteration3/` | the pipeline record (`PIPELINE.md`: 16 steps, decisions, results), the six step scripts `it3_01` … `it3_06`, their JSON records, 17 figures and the test lock (`.guard_state.json`, `test_touches = 1`) |
 | `ml_pipeline/guard.py` | the test-set guard: freezes a fingerprint of the test rows and refuses a second scoring |
-| `src/` | shared code: `config.py`, `features_v2.py` and `features_v3.py` (snapshot features and their leakage rules), `ranges_v3.py` (80% range) |
+| `src/` | shared code: `config.py`, `features_v2.py` and `features_v3.py` (snapshot features and their leakage rules), `ranges_v3.py` (80% range), `predictor.py` (scores feature rows with the saved model: value, 80% range, SHAP, input checks), `feature_inputs.py` (new-player and what-if features with the training formulas; club table) |
 | `scripts/build_fair_value_data.py` | reloads the model, checks it reproduces the saved 2026 predictions, and writes `models/fv_*` |
-| `tests/` | tests for the app logic and the feature leakage rules |
+| `scripts/download_player_images.py` | one-time, online: freely licensed player photos from Wikimedia Commons, matched by player ID via Wikidata |
+| `tests/` | tests for the app logic, the predictor, new-player features, photos and the feature leakage rules |
 | [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (67 pages): every report-notebook cell and app file explained line by line, with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
 
 ## Run the app
@@ -48,8 +49,54 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app\streamlit_app.py
 ```
 
-The app only reads the saved files in `models/fv_*`; it does not load or run the model, so `app/requirements.txt`
-(Streamlit, pandas, NumPy) is enough for the app alone.
+The app has two pages:
+
+- **Fair value check** (three views: Market board, Player view, Can you trust it?) reads the saved 2026 results in
+  `models/fv_*`. The Player view shows the player's photo (or a placeholder) and a **Try a what-if** button.
+- **Value predictor** runs the saved LightGBM model (`models/it3_lightgbm.txt`) on the fly:
+  - **What-if for a player:** pick any of the 19,364 players of the 2026 snapshot, change his age or recent numbers
+    (games, minutes, goals, assists, cards, European minutes, the year before), and compare the hypothetical model
+    value with his Transfermarkt value and the model value as recorded (difference in euros and %). Value history,
+    club and profile stay as recorded; per-90 rates, share of games played and career totals are recomputed with
+    the training rules. The saved data are never changed.
+  - **New player:** a form for a player who is not in the data. Age, position and league are required; match
+    numbers, value history (only values dated on or before 12 June 2025, as in training) and the club are
+    optional. The 41 features are derived with the same formulas as the pipeline (`src/feature_inputs.py`); every
+    left-out input is handled the way training stored it and is listed under the estimate. Unseen categories and
+    numbers outside the training range are flagged.
+  - Both show the estimate, its 80% range (same spread model and range table as the 2026 test) and the six biggest
+    SHAP reasons. They are **hypothetical estimates**, not market values.
+
+`app/requirements.txt` (Streamlit, pandas, NumPy, LightGBM) is enough for the app alone.
+
+**Limits of the Value predictor.** The model was trained on 2022–2025 snapshots and estimates values as of
+12 June 2026; it cannot see injuries, contracts, potential or anything after its inputs. Players without value
+history (about 55% median error in validation) and players aged 20 or under (about 50%) are hard cases, and the
+range widens for them. Trees cannot extrapolate: inputs outside the training range are flagged, and the answer is
+the one for the nearest training value. The club list is the 2026 snapshot's; club strength for a new player uses
+the club's mean past value of its players, which can differ slightly from training (where the player himself was
+excluded). A new season needs a new Transfermarkt download and the pipeline in `ml_pipeline/iteration3/`.
+
+### Run fully offline
+
+After the one-time setup below, the app needs no internet: data, model, photos and fonts are local files, and no
+page calls an API.
+
+1. Install the requirements (above) while online.
+2. Optional, online once: download freely licensed player photos.
+
+   ```powershell
+   .\.venv\Scripts\python.exe scripts\download_player_images.py            # 300 most valuable players
+   .\.venv\Scripts\python.exe scripts\download_player_images.py --top 1000  # more
+   ```
+
+   Photos are matched by the stable Transfermarkt player ID through Wikidata (property P2446) and come only from
+   Wikimedia Commons with a CC0, public-domain, CC BY or CC BY-SA licence. They are saved as
+   `app/assets/players/<player_id>.jpg` (250 px thumbnails) with credits in `app/assets/players/attribution.csv`,
+   shown under each photo. Transfermarkt's own photos are not used: they are not openly licensed. Players without a
+   photo get `app/assets/placeholder_player.svg`.
+3. Disconnect and run `streamlit run app\streamlit_app.py`. The Barlow fonts are served from `app/static/fonts/`
+   (SIL Open Font License) through `server.enableStaticServing` in `.streamlit/config.toml`.
 
 **Deploy on Streamlit Community Cloud:** sign in at https://share.streamlit.io, choose *Create app → Deploy a public
 app from GitHub*, pick this repository, branch `main` and main file path `app/streamlit_app.py`, and set Python 3.12
@@ -60,6 +107,12 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests
 ```
+
+60 tests: app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+(`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
+all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
+inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required
+inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network).
 
 ## About the data and the scripts
 

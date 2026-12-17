@@ -285,3 +285,48 @@ def coverage_bars(by_league: pd.DataFrame, league_names: dict[str, str]) -> dict
                                  "lineStyle": {"color": NEUTRAL, "type": "dashed"}, "label": {"show": False},
                                  "data": [{"xAxis": 0.8}]}}],
     }
+
+
+# --------------------------------------------------------------------------- value predictor
+HYPO = "#e08a00"                                   # hypothetical estimate (orange: "not a real value")
+HYPO_BAND = "rgba(224, 138, 0, 0.22)"
+
+
+def estimate_rail(lanes: list[dict[str, Any]], market: float | None = None) -> dict[str, Any]:
+    """Estimates with their 80% ranges on one log euro axis, one lane each (top lane first), plus an optional
+    Transfermarkt pin. Each lane: {"name", "value", "low", "high", "hypothetical": bool}."""
+    vals = [v for ln in lanes for v in (ln["value"], ln["low"], ln["high"])] + ([market] if market else [])
+    xmin, xmax = _log_bounds(vals)
+    names = ([RAIL_MARKET] if market else []) + [ln["name"] for ln in reversed(lanes)]   # category axis: bottom-up
+    series: list[dict[str, Any]] = []
+    for ln in lanes:
+        color, band = (HYPO, HYPO_BAND) if ln.get("hypothetical") else (MODEL, MODEL_BAND)
+        series += [
+            {"name": f"{ln['name']} 80% range", "type": "lines", "coordinateSystem": "cartesian2d", "silent": True,
+             "lineStyle": {"width": 22, "opacity": 1, "color": band, "cap": "round"},
+             "data": [{"coords": [[float(ln["low"]), ln["name"]], [float(ln["high"]), ln["name"]]]}]},
+            {"name": ln["name"], "type": "scatter", "symbol": "rect", "symbolSize": [4, 30], "z": 5,
+             "itemStyle": {"color": color},
+             "label": {"show": True, "position": "top", "distance": 4, "fontWeight": 600,
+                       "formatter": f"{FV.fmt_eur(ln['value'])}  ({FV.fmt_eur(ln['low'])} – {FV.fmt_eur(ln['high'])})"},
+             "data": [[float(ln["value"]), ln["name"]]]},
+        ]
+    if market:
+        series.append({"name": "Transfermarkt value", "type": "scatter", "symbol": "pin", "symbolSize": 30, "z": 6,
+                       "itemStyle": {"color": MARKET, "borderColor": "#ffffff", "borderWidth": 1.5},
+                       "label": {"show": True, "position": "right", "distance": 8, "fontWeight": 600,
+                                 "formatter": f"Transfermarkt {FV.fmt_eur(market)}"},
+                       "data": [[float(market), RAIL_MARKET]]})
+    return {
+        "animationDuration": 400,
+        "grid": {"left": 8, "right": 130, "top": 28, "bottom": 8, "containLabel": True},
+        "tooltip": {"trigger": "item", "valueFormatter": "euro"},
+        "xAxis": {"type": "log", "min": xmin, "max": xmax, "axisLabel": {"formatter": "compact"}, "splitLine": _SPLIT},
+        "yAxis": {"type": "category", "data": names, "axisTick": {"show": False}, "axisLine": {"show": False},
+                  "axisLabel": {"fontWeight": 600}},
+        "series": series,
+    }
+
+
+def estimate_height(n_lanes: int, market: bool) -> int:
+    return 70 + 62 * (n_lanes + int(market))
