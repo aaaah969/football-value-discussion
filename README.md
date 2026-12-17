@@ -83,7 +83,8 @@ After the one-time setup below, the app needs no internet: data, model, photos a
 page calls an API.
 
 1. Install the requirements (above) while online.
-2. Optional, online once: download freely licensed player photos.
+2. Photos: the repository already includes 280 freely licensed photos (about 9.5 MB) for the most valuable
+   players, so this step is optional. To add more, run the downloader once while online:
 
    ```powershell
    .\.venv\Scripts\python.exe scripts\download_player_images.py            # 300 most valuable players
@@ -96,7 +97,8 @@ page calls an API.
    shown under each photo. Transfermarkt's own photos are not used: they are not openly licensed. Players without a
    photo get `app/assets/placeholder_player.svg`.
 3. Disconnect and run `streamlit run app\streamlit_app.py`. The Barlow fonts are served from `app/static/fonts/`
-   (SIL Open Font License) through `server.enableStaticServing` in `.streamlit/config.toml`.
+   (SIL Open Font License) through `server.enableStaticServing` in `.streamlit/config.toml`. Usage statistics are
+   turned off there too (`browser.gatherUsageStats = false`), so the server makes no outside connection.
 
 **Deploy on Streamlit Community Cloud:** sign in at https://share.streamlit.io, choose *Create app → Deploy a public
 app from GitHub*, pick this repository, branch `main` and main file path `app/streamlit_app.py`, and set Python 3.12

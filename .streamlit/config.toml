@@ -5,6 +5,10 @@
 # The fonts are served from app/static/fonts/ (SIL Open Font License, see the OFL files there), so the app needs no
 # internet: no Google Fonts request at run time.
 
+[browser]
+# no usage statistics: the app makes no outside connections
+gatherUsageStats = false
+
 [server]
 enableStaticServing = true
 

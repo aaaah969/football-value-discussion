@@ -40,7 +40,7 @@ import player_images as PI  # noqa: E402
 SPARQL = "https://query.wikidata.org/sparql"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 THUMB_WIDTH = 250
-BATCH_WIKIDATA, BATCH_COMMONS = 150, 40
+BATCH_WIKIDATA, BATCH_COMMONS = 100, 40
 FIELDS = ["player_id", "file", "wikidata", "commons_file", "artist", "license", "license_url", "source_page"]
 _FREE = re.compile(r"^(cc0|cc[- ]zero|public domain|pd\b|pd-|cc[- ]by(-sa)?(\s+\d[\w.]*)*\s*$)", re.I)
 
@@ -102,16 +102,26 @@ def extension_of(url: str) -> str:
 
 
 # --------------------------------------------------------------------------- network
-def _get(url: str, params: dict, agent: str) -> bytes:
-    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params) if params else url,
-                                 headers={"User-Agent": agent, "Accept": "application/json, image/*"})
-    for attempt in range(4):
+def _get(url: str, params: dict, agent: str, post: bool = False) -> bytes:
+    headers = {"User-Agent": agent, "Accept": "application/json, image/*"}
+    if post:                                                       # long SPARQL queries go as a form POST
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(params).encode(),
+                                     headers={**headers, "Accept": "application/sparql-results+json",
+                                              "Content-Type": "application/x-www-form-urlencoded"})
+    else:
+        req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params) if params else url,
+                                     headers=headers)
+    for attempt in range(8):
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=90) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
-            if e.code in (429, 503) and attempt < 3:
-                time.sleep(5 * (attempt + 1))
+            if e.code in (429, 502, 503, 504) and attempt < 7:             # rate limited: wait as asked, then retry
+                wait = e.headers.get("Retry-After", "")
+                wait = int(wait) if wait.isdigit() else 65 * (attempt + 1)
+                wait = min(max(wait, 5), 300)
+                print(f"  rate limited ({e.code}), waiting {wait} s")
+                time.sleep(wait)
                 continue
             raise
     raise RuntimeError("unreachable")
@@ -158,7 +168,7 @@ def main(argv=None) -> int:
     found: dict[int, tuple[str, str]] = {}
     for i in range(0, len(wanted), BATCH_WIKIDATA):
         q = sparql_query(wanted[i:i + BATCH_WIKIDATA])
-        found.update(parse_sparql(json.loads(_get(SPARQL, {"query": q, "format": "json"}, agent))))
+        found.update(parse_sparql(json.loads(_get(SPARQL, {"query": q, "format": "json"}, agent, post=True))))
         time.sleep(a.pause)
     print(f"{len(found)} have a Wikidata image")
 
@@ -180,12 +190,16 @@ def main(argv=None) -> int:
         if a.dry_run:
             print(f"would save {out.name}: {title} ({f['license']})")
             continue
-        out.write_bytes(_get(f["thumb"], {}, agent))
+        try:
+            data = _get(f["thumb"], {}, agent)
+        except (urllib.error.URLError, TimeoutError) as e:          # skip one failed photo, keep the rest
+            print(f"  skipped {pid}: {e}")
+            continue
+        out.write_bytes(data)
         credits[pid] = {"player_id": pid, "file": out.name, "wikidata": item, "commons_file": title, **f}
+        write_attribution(PI.ATTRIBUTION, credits)                     # saved as it goes
         saved += 1
         time.sleep(a.pause)
-    if not a.dry_run:
-        write_attribution(PI.ATTRIBUTION, credits)
     print(f"saved {saved} photos to {PI.PHOTOS.relative_to(ROOT)}; total {PI.count_photos()}")
     return 0
 
