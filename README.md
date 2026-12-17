@@ -106,8 +106,8 @@ that rule can be repaired without changing the model:
 
 ```powershell
 git pull
-git rm --cached -q models/it3_lightgbm.txt models/it3_spread.txt
-git checkout -- models/
+Remove-Item models\it3_lightgbm.txt, models\it3_spread.txt
+git checkout -- models/it3_lightgbm.txt models/it3_spread.txt
 git ls-files --eol models/*.txt     # both lines should show w/lf
 ```
 

@@ -3,7 +3,7 @@
 LightGBM reads each tree by the byte length in its `tree_sizes=` header. A CRLF checkout (Windows Git with
 core.autocrlf) adds one byte per line, and loading fails with "Model format error, expect a tree here".
 .gitattributes marks models/*.txt as -text to prevent that; these tests catch it if it happens anyway.
-Fix a broken checkout with:  git rm --cached models/*.txt  then  git checkout -- models/
+Fix a broken checkout: delete the two model files, then  git checkout -- models/it3_lightgbm.txt models/it3_spread.txt
 """
 import re
 from pathlib import Path
@@ -24,7 +24,7 @@ def test_model_file_has_no_crlf(path):
     data = path.read_bytes()
     assert b"\r\n" not in data, (
         f"{path.name} has Windows (CRLF) line endings, so LightGBM cannot load it. "
-        "Run: git rm --cached models/*.txt && git checkout -- models/")
+        "Delete it and run: git checkout -- models/" + path.name)
 
 
 @pytest.mark.parametrize("path", MODEL_FILES, ids=lambda p: p.name)
