@@ -53,7 +53,8 @@ h1 {{ letter-spacing: 0.01em; }}
     padding: 14px 12px 10px !important; transition: transform 160ms ease, box-shadow 160ms ease; }}
 [class*="st-key-pcard-"]:hover {{ transform: translateY(-2px);
     box-shadow: 0 0 32px -4px rgba(168, 85, 247, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08); }}
-[class*="st-key-pcard-"] [data-testid="stImage"] img {{ border-radius: 12px;
+[class*="st-key-pcard-"] [data-testid="stImage"] img {{ border-radius: 12px; aspect-ratio: 5 / 6 !important;
+    width: 100% !important; height: auto !important; object-fit: cover; object-position: 50% 15%;
     box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.9); }}
 .ui-pcard-name {{ font-family: 'Barlow Condensed', Barlow, sans-serif; font-weight: 700; font-size: 1.15rem;
     color: {TEXT}; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}

@@ -93,9 +93,10 @@ After the one-time setup below, the app needs no internet: data, model, photos a
 page calls an API.
 
 1. Install the requirements (above) while online.
-2. Photos: the repository already includes **PHOTO_COUNT** freely licensed photos (PHOTO_MB, 160 px WebP), every
-   player in the app that has one, so this step is optional. To refresh or complete them, run the downloader once
-   while online (it needs Pillow; the app does not):
+2. Photos: the repository includes **812** freely licensed photos (6.1 MB, 160 px WebP), the most valuable players
+   first. About 7,900 more players have a free photo on Wikimedia Commons (about 8,700 in all, 45% of the app's
+   players). Wikimedia throttled the first bulk download, so run the downloader once while online to fetch the rest
+   (it needs Pillow; the app does not). It resumes where it stopped, so it can run in several sessions:
 
    ```powershell
    .\.venv\Scripts\python.exe -m pip install pillow
@@ -141,7 +142,7 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
-TEST_COUNT tests: the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+86 tests: the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
 (`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
 all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
 inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required
