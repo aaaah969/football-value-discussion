@@ -14,13 +14,18 @@ import pandas as pd
 
 import fair_value as FV
 
-MODEL = "#6a4ce2"
-MODEL_BAND = "rgba(106, 76, 226, 0.22)"
-MARKET = "#7a7a7a"
-NEUTRAL = "#9a9a9a"
+# Dark-surface steps, validated with the dataviz validator on the #111111 card surface (dark mode).
+SURFACE = "#111111"                                # card background: 2 px rings around marks use it
+MODEL = "#a855f7"
+MODEL_BAND = "rgba(168, 85, 247, 0.24)"
+MARKET = "#a1a1aa"
+NEUTRAL = "#71717a"
+# Text in charts: the flag font first so league flags draw on Windows too (see app/league_flags.py).
+FONT = "'Twemoji Country Flags', Barlow, sans-serif"
 _GRID = {"left": 8, "right": 24, "top": 40, "bottom": 8, "containLabel": True}
 _LEGEND = {"top": 0, "left": 0, "icon": "roundRect", "itemWidth": 10, "itemHeight": 10}
 _SPLIT = {"lineStyle": {"opacity": 0.5}}
+_TEXT = {"fontFamily": FONT}
 
 
 def _log_bounds(values, pad: float = 1.8) -> tuple[float, float]:
@@ -63,7 +68,7 @@ def range_rail(row: pd.Series) -> dict[str, Any]:
         },
         {
             "name": "Transfermarkt value", "type": "scatter", "symbol": "pin", "symbolSize": 34,
-            "itemStyle": {"color": v.hex, "borderColor": "#ffffff", "borderWidth": 1.5}, "z": 6,
+            "itemStyle": {"color": v.hex, "borderColor": SURFACE, "borderWidth": 2}, "z": 6,
             "label": {"show": True, "position": "right", "distance": 10, "fontWeight": 600,
                       "formatter": f"Transfermarkt {FV.fmt_eur(tm)}"},
             "data": [[tm, RAIL_MARKET]],
@@ -82,6 +87,7 @@ def range_rail(row: pd.Series) -> dict[str, Any]:
              "data": [[float(prev), RAIL_MARKET]]},
         ]
     return {
+        "textStyle": _TEXT,
         "animationDuration": 600,
         "grid": {"left": 8, "right": 120, "top": 24, "bottom": 8, "containLabel": True},
         "tooltip": {"trigger": "item", "valueFormatter": "euro"},
@@ -114,9 +120,9 @@ def market_scatter(p: pd.DataFrame) -> tuple[dict[str, Any], pd.DataFrame]:
         series.append({
             "name": v.label, "type": "scatter", "datasetIndex": len(datasets) - 1,
             "symbolSize": 5 if k == "within" else 7, "selectedMode": "single",
-            "itemStyle": {"color": v.hex, "opacity": 0.35 if k == "within" else 0.8},
-            "emphasis": {"focus": "series", "itemStyle": {"opacity": 1, "borderColor": "#191919", "borderWidth": 1}},
-            "select": {"itemStyle": {"borderColor": "#191919", "borderWidth": 2, "opacity": 1}},
+            "itemStyle": {"color": v.hex, "opacity": 0.7 if k == "within" else 0.85},
+            "emphasis": {"focus": "series", "itemStyle": {"opacity": 1, "borderColor": SURFACE, "borderWidth": 1}},
+            "select": {"itemStyle": {"borderColor": SURFACE, "borderWidth": 2, "opacity": 1}},
             "encode": {"x": "model", "y": "transfermarkt", "tooltip": ["player", "club", "transfermarkt", "model"]},
             "z": 2 if k == "within" else 3,
         })
@@ -126,6 +132,7 @@ def market_scatter(p: pd.DataFrame) -> tuple[dict[str, Any], pd.DataFrame]:
         "data": [[lo, lo], [hi, hi]],
     })
     option = {
+        "textStyle": _TEXT,
         "dataset": datasets,
         "legend": {**_LEGEND, "data": [FV.VERDICTS[k].label for k in FV.VERDICT_ORDER]},
         "grid": {**_GRID, "top": 36},
@@ -161,10 +168,11 @@ def league_bars(table: pd.DataFrame) -> dict[str, Any]:
     for k in FV.VERDICT_ORDER:
         v = FV.VERDICTS[k]
         series.append({"name": v.label, "type": "bar", "stack": "share", "barWidth": 14, "selectedMode": "single",
-                       "itemStyle": {"color": v.hex, "opacity": 0.45 if k == "within" else 0.9,
+                       "itemStyle": {"color": v.hex, "opacity": 0.95,
                                      "borderColor": "transparent", "borderWidth": 1},
                        "encode": {"y": "league", "x": k}})
     return {
+        "textStyle": _TEXT,
         "dataset": {"source": src},
         "legend": {**_LEGEND, "data": [FV.VERDICTS[k].label for k in FV.VERDICT_ORDER]},
         "grid": {**_GRID, "top": 30, "right": 16},
@@ -190,6 +198,7 @@ def reason_bars(r: pd.DataFrame) -> dict[str, Any]:
             for p, eff in zip(rows["push"], rows["effect"])]
     span = float(np.abs(r["push"]).max()) if len(r) else 1.0
     return {
+        "textStyle": _TEXT,
         "grid": {"left": 8, "right": 8, "top": 8, "bottom": 8, "containLabel": True},
         "tooltip": {"show": False},
         "xAxis": {"type": "value", "min": -span * 1.4, "max": span * 1.4, "axisLabel": {"show": False},
@@ -214,6 +223,7 @@ def history_chart(h: pd.DataFrame, row: pd.Series) -> dict[str, Any]:
     lo, hi = _log_bounds(list(src["Transfermarkt"]) + [row["low_eur"], row["high_eur"]], pad=1.4)
     start = min(src["date"].min(), FV.DATA_CUTOFF - pd.Timedelta(days=200)) if len(src) else FV.DATA_CUTOFF
     return {
+        "textStyle": _TEXT,
         "dataset": {"source": src.reset_index(drop=True)},
         "legend": {**_LEGEND, "data": ["Transfermarkt", "Model value 2026", "80% range 2026"]},
         "grid": {**_GRID, "top": 36, "right": 30},
@@ -252,6 +262,7 @@ def error_bars(results: dict, comparison: pd.DataFrame) -> dict[str, Any]:
     src["typical error"] = src["typical error"].round(3)          # labels read 46.4%, 33.3%, ...
     colors = [NEUTRAL, NEUTRAL, MODEL_BAND.replace("0.22", "0.55"), MODEL]
     return {
+        "textStyle": _TEXT,
         "dataset": {"source": src},
         "grid": {"left": 8, "right": 48, "top": 8, "bottom": 8, "containLabel": True},
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "valueFormatter": "percent"},
@@ -270,6 +281,7 @@ def coverage_bars(by_league: pd.DataFrame, league_names: dict[str, str]) -> dict
                            inside=by_league["coverage_pct"] / 100).sort_values("inside")
     src = src[["league", "inside", "players"]].reset_index(drop=True)
     return {
+        "textStyle": _TEXT,
         "dataset": {"source": src},
         "grid": {"left": 8, "right": 30, "top": 24, "bottom": 8, "containLabel": True},
         "tooltip": {"trigger": "axis", "axisPointer": {"type": "shadow"}, "valueFormatter": "percent"},
@@ -288,8 +300,8 @@ def coverage_bars(by_league: pd.DataFrame, league_names: dict[str, str]) -> dict
 
 
 # --------------------------------------------------------------------------- value predictor
-HYPO = "#e08a00"                                   # hypothetical estimate (orange: "not a real value")
-HYPO_BAND = "rgba(224, 138, 0, 0.22)"
+HYPO = "#d28e05"                                   # hypothetical estimate (amber: "not a real value")
+HYPO_BAND = "rgba(210, 142, 5, 0.24)"
 
 
 def estimate_rail(lanes: list[dict[str, Any]], market: float | None = None) -> dict[str, Any]:
@@ -313,11 +325,12 @@ def estimate_rail(lanes: list[dict[str, Any]], market: float | None = None) -> d
         ]
     if market:
         series.append({"name": "Transfermarkt value", "type": "scatter", "symbol": "pin", "symbolSize": 30, "z": 6,
-                       "itemStyle": {"color": MARKET, "borderColor": "#ffffff", "borderWidth": 1.5},
+                       "itemStyle": {"color": MARKET, "borderColor": SURFACE, "borderWidth": 2},
                        "label": {"show": True, "position": "right", "distance": 8, "fontWeight": 600,
                                  "formatter": f"Transfermarkt {FV.fmt_eur(market)}"},
                        "data": [[float(market), RAIL_MARKET]]})
     return {
+        "textStyle": _TEXT,
         "animationDuration": 400,
         "grid": {"left": 8, "right": 130, "top": 28, "bottom": 8, "containLabel": True},
         "tooltip": {"trigger": "item", "valueFormatter": "euro"},

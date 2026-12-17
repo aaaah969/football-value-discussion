@@ -27,7 +27,7 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 |---|---|
 | [`report/project_report.pdf`](report/project_report.pdf) | **the final project report** (28 pages): Tasks 1–4, iteration 3 and the app. Also as `project_report.html` and `project_report.ipynb`, with its tables and figures in `report/report_output/` |
 | `app/` | the Streamlit app: `streamlit_app.py` (entry), `app_pages/fair_value_check.py` and `app_pages/value_predictor.py` (the pages), `fair_value.py`, `fv_charts.py`, `predictor_view.py` and `player_images.py` (tested logic), `assets/` (photo placeholder, `players/` photos and credits), `static/fonts/` (local fonts), `requirements.txt` (what the app needs) |
-| `.streamlit/config.toml` | the app theme |
+| `.streamlit/config.toml` | the app theme: Modern Analytics (black page, charcoal cards, purple accents), local fonts |
 | `models/fv_*` | what the app reads: every 2026 player with Transfermarkt value, model value, 80% range, verdict, top-6 reasons and value history |
 | `models/it3_lightgbm.txt` · `models/it3_spread.txt` | the trained LightGBM model and the spread model used for the 80% range |
 | `models/it3_*.csv` · `models/it3_test_results.json` | validation comparison, tuning runs, range methods, error tables, the frozen 2026 test predictions and the test result |
@@ -49,10 +49,20 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app\streamlit_app.py
 ```
 
-The app has two pages:
+The app has two pages, both in the **Modern Analytics** design: pure black page (`#000000`), charcoal cards
+(`#111111`) with a subtle purple glow, neon purple (`#A855F7`) and violet (`#7C3AED`) accents, white and soft-gray
+text. Colors are set in `.streamlit/config.toml`; the card, glow and player-card styling is `app/ui_theme.py` (plain
+CSS, no external requests). Chart colors were re-stepped for the dark surface and checked with a palette validator:
+violet = the model, blue = below range, red = above range, amber = a hypothetical estimate.
+Every league name carries its **country flag** (the league's country, not the club's; England and Scotland have their
+own), in the league filter, the league dropdown, charts, tables and badges (`app/league_flags.py`). League IDs,
+names and filtering are unchanged.
+
 
 - **Fair value check** (three views: Market board, Player view, Can you trust it?) reads the saved 2026 results in
-  `models/fv_*`. The Player view shows the player's photo (or a placeholder) and a **Try a what-if** button.
+  `models/fv_*`. The Market board shows the first six players of the selected list as player cards (photo, value,
+  model value, gap; **Open** shows the player). The Player view shows the player's card with photo and credit (or a
+  placeholder) and a **Try a what-if** button.
 - **Value predictor** runs the saved LightGBM model (`models/it3_lightgbm.txt`) on the fly:
   - **What-if for a player:** pick any of the 19,364 players of the 2026 snapshot, change his age or recent numbers
     (games, minutes, goals, assists, cards, European minutes, the year before), and compare the hypothetical model
@@ -83,21 +93,25 @@ After the one-time setup below, the app needs no internet: data, model, photos a
 page calls an API.
 
 1. Install the requirements (above) while online.
-2. Photos: the repository already includes 280 freely licensed photos (about 9.5 MB) for the most valuable
-   players, so this step is optional. To add more, run the downloader once while online:
+2. Photos: the repository already includes **PHOTO_COUNT** freely licensed photos (PHOTO_MB, 160 px WebP), every
+   player in the app that has one, so this step is optional. To refresh or complete them, run the downloader once
+   while online (it needs Pillow; the app does not):
 
    ```powershell
-   .\.venv\Scripts\python.exe scripts\download_player_images.py            # 300 most valuable players
-   .\.venv\Scripts\python.exe scripts\download_player_images.py --top 1000  # more
+   .\.venv\Scripts\python.exe -m pip install pillow
+   .\.venv\Scripts\python.exe scripts\download_player_images.py --all   # every player; resumable
    ```
 
    Photos are matched by the stable Transfermarkt player ID through Wikidata (property P2446) and come only from
-   Wikimedia Commons with a CC0, public-domain, CC BY or CC BY-SA licence. They are saved as
-   `app/assets/players/<player_id>.jpg` (250 px thumbnails) with credits in `app/assets/players/attribution.csv`,
-   shown under each photo. Transfermarkt's own photos are not used: they are not openly licensed. Players without a
-   photo get `app/assets/placeholder_player.svg`.
-3. Disconnect and run `streamlit run app\streamlit_app.py`. The Barlow fonts are served from `app/static/fonts/`
-   (SIL Open Font License) through `server.enableStaticServing` in `.streamlit/config.toml`. Usage statistics are
+   Wikimedia Commons with a CC0, public-domain, CC BY or CC BY-SA licence (country versions such as "CC BY-SA 3.0
+   de" included). Commons' 250 px thumbnail is fetched and stored as `app/assets/players/<player_id>.webp`
+   (160 px wide, about 7.5 KB) with its credit in `app/assets/players/attribution.csv`, shown under each photo.
+   The run can be stopped and restarted at any time: a player is done when both the photo and its credit exist,
+   and Wikidata/Commons look-ups are cached in `scripts/.photo_cache/` (not in Git). Rate limits (HTTP 429) are
+   waited out as Wikimedia asks. Transfermarkt's own photos are not used: they are not openly licensed. Players
+   without a free photo (about 55%, mostly lower-value players) get `app/assets/placeholder_player.svg`.
+3. Disconnect and run `streamlit run app\streamlit_app.py`. The Barlow fonts (SIL Open Font License) and the
+   flag font are served from `app/static/fonts/` through `server.enableStaticServing` in `.streamlit/config.toml`. Usage statistics are
    turned off there too (`browser.gatherUsageStats = false`), so the server makes no outside connection.
 
 **Windows: "Model format error, expect a tree here".** LightGBM reads each tree by its byte length, so the model
@@ -111,8 +125,11 @@ git checkout -- models/it3_lightgbm.txt models/it3_spread.txt
 git ls-files --eol models/*.txt     # both lines should show w/lf
 ```
 
-About 280 players have a photo (the most valuable ones with a freely licensed Wikimedia Commons photo); every
-other player shows the placeholder by design.
+**Flags on Windows.** Windows has no flag emoji, so Chrome and Edge would show two letters ("ES") instead of a
+flag. The app bundles the **Twemoji Country Flags** font (78 KB, `app/static/fonts/TwemojiCountryFlags.woff2`, code
+MIT, flag art Twemoji by Twitter, Inc. and other contributors, CC BY 4.0; see
+`app/static/fonts/LICENSE-TwemojiCountryFlags.md`). It is loaded only for flag characters (`unicodeRange`), so it
+changes nothing else, and it is credited in the app footer.
 
 **Deploy on Streamlit Community Cloud:** sign in at https://share.streamlit.io, choose *Create app → Deploy a public
 app from GitHub*, pick this repository, branch `main` and main file path `app/streamlit_app.py`, and set Python 3.12
@@ -124,11 +141,11 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
-70 tests: model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+TEST_COUNT tests: the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
 (`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
 all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
 inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required
-inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network: shipped photos are real images, named by an app player ID, with a credit).
+inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network: every shipped photo is a real WebP image named by an app player ID with exactly one free-licence credit; the downloader stores 160 px WebP, resumes correctly and waits out rate limits).
 
 ## About the data and the scripts
 

@@ -103,3 +103,87 @@ def test_shipped_photos_are_valid_and_credited():
         assert pid in app_ids, p.name
         assert PI.photo_path(pid) == p
         assert PI.credit_for(pid, credits) is not None, p.name
+    rows = DL.read_attribution(PI.ATTRIBUTION)
+    on_disk = {p.name for p in files}
+    assert {r["file"] for r in rows.values()} == on_disk           # one credit line per photo, same file name
+    for r in rows.values():
+        assert DL.is_free_license(r["license"]) and r["source_page"].startswith("https://commons.wikimedia.org/")
+
+
+def test_country_versions_of_free_licences_are_kept():
+    for ok in ("CC BY-SA 3.0 de", "CC BY 3.0 br", "CC BY-SA 2.5 at"):
+        assert DL.is_free_license(ok), ok
+    for bad in ("CC BY-NC-SA 3.0 de", "GFDL 1.2", "Attribution"):
+        assert not DL.is_free_license(bad), bad
+
+
+def _jpeg(w=250, h=330):
+    Image = pytest.importorskip("PIL.Image")
+    import io
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), (120, 30, 200)).save(b, "JPEG")
+    return b.getvalue()
+
+
+def test_photos_are_stored_as_160px_webp_and_replace_old_files(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    import io
+    (tmp_path / "7.jpg").write_bytes(_jpeg())
+    out = DL.save_photo(7, _jpeg(), tmp_path)
+    assert out.name == "7.webp" and not (tmp_path / "7.jpg").exists()
+    im = Image.open(io.BytesIO(out.read_bytes()))
+    assert im.format == "WEBP" and im.width == DL.PHOTO_WIDTH and im.height == round(330 * 160 / 250)
+    assert not list(tmp_path.glob(".*.part"))                     # written atomically
+
+
+def test_resume_counts_a_player_as_done_only_with_photo_and_credit(tmp_path):
+    pytest.importorskip("PIL.Image")
+    att = tmp_path / "attribution.csv"
+    DL.save_photo(1, _jpeg(), tmp_path)
+    DL.save_photo(2, _jpeg(), tmp_path)
+    DL.append_attribution(att, {"player_id": 1, "file": "1.webp", "license": "CC0"})
+    credits = DL.read_attribution(att)
+    assert DL.is_done(1, credits, tmp_path)
+    assert not DL.is_done(2, credits, tmp_path)                    # photo without credit: download again
+    assert not DL.is_done(3, credits, tmp_path)
+    DL.append_attribution(att, {"player_id": 1, "file": "1.webp", "license": "CC BY 4.0"})
+    assert DL.read_attribution(att)[1]["license"] == "CC BY 4.0"   # a later line wins
+
+
+def test_existing_jpg_photos_are_converted_and_credits_follow(tmp_path):
+    pytest.importorskip("PIL.Image")
+    (tmp_path / "5.jpg").write_bytes(_jpeg())
+    credits = {5: {"player_id": 5, "file": "5.jpg"}}
+    assert DL.convert_existing(tmp_path, credits) == 1
+    assert credits[5]["file"] == "5.webp" and PI.photo_path(5, tmp_path).name == "5.webp"
+
+
+def test_lookup_cache_round_trip(tmp_path, monkeypatch):
+    monkeypatch.setattr(DL, "CACHE_DIR", tmp_path / "cache")
+    assert DL.load_cache("x.json") == {}
+    DL.save_cache("x.json", {"418560": ["Q1", "File:A.jpg"], "1": ""})
+    assert DL.load_cache("x.json") == {"418560": ["Q1", "File:A.jpg"], "1": ""}
+
+
+def test_rate_limit_is_waited_out(monkeypatch):
+    import io
+    import urllib.error
+    calls, waits = [], []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "7"}, None)
+        return Resp(b"ok")
+
+    monkeypatch.setattr(DL.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(DL.time, "sleep", waits.append)
+    assert DL._get("https://example.invalid/x", {}, "test") == b"ok"
+    assert waits == [7, 7] and len(calls) == 3

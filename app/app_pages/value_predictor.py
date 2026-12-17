@@ -18,8 +18,10 @@ APP = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(APP), str(APP.parent)]
 import fair_value as FV  # noqa: E402
 import fv_charts as FC  # noqa: E402
+import league_flags as LF  # noqa: E402
 import player_images as PI  # noqa: E402
 import predictor_view as PV  # noqa: E402
+import ui_theme as UI  # noqa: E402
 from src import feature_inputs as FI  # noqa: E402
 
 VIEWS = {"whatif": ":material/tune: What-if for a player", "new": ":material/person_add: New player"}
@@ -61,13 +63,7 @@ except ImportError:
     st.stop()
 
 P, ROWS, NAMES = players(), snapshot_rows(), league_names()
-
-
-def show_photo(pid: int, width: int = 132) -> None:
-    st.image(PI.image_for(pid), width=width)
-    c = PI.credit_for(pid, credits())
-    if c:
-        st.caption(f"[{c.text()}]({c.source_page})" if c.source_page else c.text())
+FLAGS = LF.flagged_names(NAMES)          # display only: the model and filters use the league codes
 
 
 def show_checks(notes: list[str], check) -> None:
@@ -80,7 +76,7 @@ def show_checks(notes: list[str], check) -> None:
 
 
 def show_reasons(row: pd.DataFrame, title: str, key: str) -> None:
-    r = FV.reasons_for(MP.top_reasons(row).assign(player_id=-1), -1, NAMES)
+    r = FV.reasons_for(MP.top_reasons(row).assign(player_id=-1), -1, FLAGS)
     _, base = MP.explain(row)
     card_header(title, f"It starts from a typical player ({FV.fmt_eur(np.expm1(base))}) and multiplies: "
                        "×1.50 = +50%, ×0.70 = −30%. The six biggest effects; smaller ones are left out. They explain "
@@ -96,7 +92,8 @@ def card_header(title: str, caption: str | None = None) -> None:
 
 
 # --------------------------------------------------------------------------- header
-st.title("Value predictor", anchor=False)
+UI.apply()
+UI.page_title("Hypothetical estimates · saved model", "Value predictor")
 st.markdown(
     "Ask the iteration-3 model **what if**: change a player's recent numbers, or describe a player who is not in the "
     f"data. Every number here is a **hypothetical model estimate** of a Transfermarkt value on **{PV.SNAPSHOT_LABEL}**, "
@@ -118,7 +115,7 @@ def whatif_view() -> None:
         if len(hits):
             st.selectbox(f"{len(hits)} match{'es' if len(hits) != 1 else ''}", hits["player_id"].astype(int).tolist(),
                          index=None, key="vp_pick", width=420, placeholder="Pick a player",
-                         format_func=lambda i: FV.player_label(P.loc[i], NAMES),
+                         format_func=lambda i: FV.player_label(P.loc[i], FLAGS),
                          on_change=lambda: ss.update(vp_player=ss.vp_pick))
         elif query:
             st.caption("No player or club matches that text.")
@@ -131,14 +128,18 @@ def whatif_view() -> None:
     rec, base = P.loc[pid], ROWS.loc[pid]
 
     # ---- the player as recorded
-    left, right = st.columns([1, 5], gap="medium")
+    left, right = st.columns([1.2, 5], gap="large")
     with left:
-        show_photo(pid)
+        c = PI.credit_for(pid, credits())
+        role = rec["sub_position"] if isinstance(rec["sub_position"], str) else rec["position"]
+        UI.player_card(f"vp-{pid}", PI.image_for(pid), rec["name"], [role, f"{base['age']:.1f} years"],
+                       stats=[("Market", FV.fmt_eur(rec["tm_value_eur"])), ("Model", FV.fmt_eur(rec["model_value_eur"]))],
+                       credit=c.text() if c else None, credit_url=c.source_page if c else None)
     with right:
         st.header(rec["name"], anchor=False)
         with st.container(horizontal=True, gap="small"):
             st.badge(rec["club"], icon=":material/shield:", color="gray")
-            st.badge(NAMES.get(rec["league_id"], rec["league_id"]), icon=":material/trophy:", color="gray")
+            st.badge(FLAGS.get(rec["league_id"], rec["league_id"]), color="violet")
             role = rec["sub_position"] if isinstance(rec["sub_position"], str) else rec["position"]
             st.badge(f"{role}, {base['age']:.1f} years", icon=":material/person:", color="gray")
         with st.container(horizontal=True):
@@ -150,7 +151,7 @@ def whatif_view() -> None:
                       border=True)
 
     # ---- the what-if inputs
-    with st.container(border=True):
+    with UI.card("vp1"):
         card_header("Change his numbers",
                     "Start values are his real numbers. Value history, club and profile stay as recorded. "
                     "Per-90 rates, share of games played and career totals are recomputed with the training rules.")
@@ -177,7 +178,7 @@ def whatif_view() -> None:
     changed = PV.changed_inputs(base, edits)
 
     # ---- result
-    with st.container(border=True):
+    with UI.card("vp2"):
         card_header("Hypothetical estimate",
                     "Compared with the model's own value for his real numbers, so the difference shows only the "
                     "effect of your changes. Transfermarkt's value is shown for context.")
@@ -206,7 +207,7 @@ def whatif_view() -> None:
                          column_config={"input": "Input", "original": st.column_config.NumberColumn("Real", format="%g"),
                                         "what-if": st.column_config.NumberColumn("What-if", format="%g")})
     show_checks(notes, check)
-    with st.container(border=True):
+    with UI.card("vp3"):
         show_reasons(row, f"Why the model says {FV.fmt_eur(out['value_eur'])} in this what-if", f"vp_reasons_{pid}")
     st.caption("A what-if is a model estimate for numbers that did not happen. It is not his market value, and it "
                "cannot see injuries, contracts, potential or anything after the snapshot.")
@@ -229,7 +230,7 @@ def new_player_view() -> None:
     known = MP.load().categories
     st.caption("Fields marked * are required. Anything you leave out is handled the way the training data handled "
                "it, and listed under the estimate; nothing is filled in silently.")
-    with st.container(border=True):
+    with UI.card("vp4"):
         card_header("Profile")
         c = st.columns(4)
         name = c[0].text_input("Name (for the display only)", key="np_name", placeholder="New player")
@@ -245,13 +246,13 @@ def new_player_view() -> None:
                                  index=None, key="np_country", placeholder="Unknown")
         leagues = PV.league_options(NAMES, known["league_id"])
         league = c[3].selectbox("League *", leagues, index=None, key="np_league", placeholder="Choose",
-                                format_func=lambda x: "League not in the data" if x == FI.UNKNOWN_LEAGUE
-                                else NAMES.get(x, x))
+                                format_func=lambda x: f"{LF.GLOBE} League not in the data" if x == FI.UNKNOWN_LEAGUE
+                                else FLAGS.get(x, x))
         club = st.selectbox("Club (2026 snapshot)", FI.clubs_in(league) if league else [], index=None, key="np_club",
                             placeholder="Club not listed", disabled=league is None,
                             help="Sets the club-strength features (results and teammates' past value).")
 
-    with st.container(border=True):
+    with UI.card("vp5"):
         has_matches = st.toggle("I have his match numbers for the last two years", key="np_has_matches")
         m = {}
         if has_matches:
@@ -280,7 +281,7 @@ def new_player_view() -> None:
             st.caption("Without match numbers every match feature is 0, which is how training stored players with no "
                        "games in the data. The estimate is then much less reliable.")
 
-    with st.container(border=True):
+    with UI.card("vp6"):
         has_value = st.toggle(f"He had a Transfermarkt value on or before {FI.VALUE_CUT.date():%d %B %Y}",
                               key="np_has_value",
                               help="The model only uses values at least a year older than the snapshot; a newer "
@@ -321,7 +322,7 @@ def new_player_view() -> None:
     out = MP.predict(row).iloc[0]
     _, check = MP.to_model_frame(row)
 
-    with st.container(border=True):
+    with UI.card("vp7"):
         card_header(f"Estimate for {name or 'the new player'}",
                     f"A model estimate of his Transfermarkt value on {PV.SNAPSHOT_LABEL}, not an actual value.")
         with st.container(horizontal=True):
@@ -337,8 +338,9 @@ def new_player_view() -> None:
                              f"{FV.fmt_eur(out['high_eur'])}")
         st.caption(PV.RELIABILITY[out["player_type"]])
     show_checks(notes, check)
-    with st.container(border=True):
+    with UI.card("vp8"):
         show_reasons(row, f"Why the model says {FV.fmt_eur(out['value_eur'])}", "np_reasons")
 
 
 {"whatif": whatif_view, "new": new_player_view}[view]()
+UI.footer()

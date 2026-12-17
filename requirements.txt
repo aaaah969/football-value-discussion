@@ -9,4 +9,5 @@ lightgbm==4.7.0
 xgboost==3.2.0
 catboost==1.2.10
 matplotlib==3.11.2
+pillow==13.0.0          # scripts/download_player_images.py stores photos as WebP (the app itself does not need it)
 pytest==9.2.0
