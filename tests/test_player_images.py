@@ -2,6 +2,8 @@
 (scripts/download_player_images.py). No network is used."""
 import importlib.util
 import sys
+
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,3 +78,28 @@ def test_extension_of():
     assert DL.extension_of("https://u/x/250px-A.jpg") == ".jpg"
     assert DL.extension_of("https://u/x/250px-A.svg.png") == ".png"
     assert DL.extension_of("https://u/x/250px-A.tif") == ".jpg"
+
+
+def test_shipped_photos_are_valid_and_credited():
+    """Every photo in app/assets/players is a real image of the type its name says, named by a player ID
+    that the app shows, with a credit line. Missing players use the placeholder by design."""
+    import pandas as pd
+
+    files = [p for p in PI.PHOTOS.iterdir() if p.suffix.lower() in PI.EXTENSIONS]
+    if not files:
+        pytest.skip("no photos downloaded")
+    app_ids = set(pd.read_csv(ROOT / "models" / "fv_players.csv.gz", usecols=["player_id"])["player_id"].astype(int))
+    credits = PI.load_credits()
+    for p in files:
+        assert p.stem.isdigit(), p.name
+        head = p.read_bytes()[:12]
+        if p.suffix.lower() == ".png":
+            assert head.startswith(b"\x89PNG\r\n\x1a\n"), p.name
+        elif p.suffix.lower() == ".webp":
+            assert head[8:12] == b"WEBP", p.name
+        else:
+            assert head.startswith(b"\xff\xd8\xff"), p.name
+        pid = int(p.stem)
+        assert pid in app_ids, p.name
+        assert PI.photo_path(pid) == p
+        assert PI.credit_for(pid, credits) is not None, p.name

@@ -1,0 +1,11 @@
+# LightGBM model files: LightGBM reads each tree by its byte length (tree_sizes), so a CRLF
+# checkout (Windows core.autocrlf) breaks loading with "Model format error, expect a tree here".
+# Keep these files byte-for-byte as committed.
+models/*.txt -text
+
+# Player photos are binary: never convert them.
+*.jpg  binary
+*.jpeg binary
+*.png  binary
+*.webp binary
+*.woff2 binary

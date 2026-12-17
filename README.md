@@ -100,6 +100,20 @@ page calls an API.
    (SIL Open Font License) through `server.enableStaticServing` in `.streamlit/config.toml`. Usage statistics are
    turned off there too (`browser.gatherUsageStats = false`), so the server makes no outside connection.
 
+**Windows: "Model format error, expect a tree here".** LightGBM reads each tree by its byte length, so the model
+files must keep LF line endings. `.gitattributes` keeps Git from converting `models/*.txt`. A copy checked out before
+that rule can be repaired without changing the model:
+
+```powershell
+git pull
+git rm --cached -q models/it3_lightgbm.txt models/it3_spread.txt
+git checkout -- models/
+git ls-files --eol models/*.txt     # both lines should show w/lf
+```
+
+About 280 players have a photo (the most valuable ones with a freely licensed Wikimedia Commons photo); every
+other player shows the placeholder by design.
+
 **Deploy on Streamlit Community Cloud:** sign in at https://share.streamlit.io, choose *Create app → Deploy a public
 app from GitHub*, pick this repository, branch `main` and main file path `app/streamlit_app.py`, and set Python 3.12
 under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and reads `.streamlit/config.toml`.
@@ -110,11 +124,11 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
-64 tests: the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+70 tests: model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
 (`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
 all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
 inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required
-inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network).
+inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network: shipped photos are real images, named by an app player ID, with a credit).
 
 ## About the data and the scripts
 
