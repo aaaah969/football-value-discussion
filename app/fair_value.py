@@ -223,7 +223,7 @@ FEATURES = {
     "games": ("Games, last 12 months", "int"), "minutes": ("Minutes, last 12 months", "int"),
     "goals": ("Goals, last 12 months", "int"), "assists": ("Assists, last 12 months", "int"),
     "yellow": ("Yellow cards, last 12 months", "int"), "goals_per90": ("Goals per 90 min", "num"),
-    "assists_per90": ("Assists per 90 min", "num"), "minutes_share": ("Share of club minutes played", "share"),
+    "assists_per90": ("Assists per 90 min", "num"), "minutes_share": ("Share of each game played", "share"),
     "prev_log_value": ("Transfermarkt value a year earlier", "eur_log"),
     "prev_days_old": ("Age of that valuation (days)", "int"),
     "prev_peak_log_value": ("Career-high value (to a year earlier)", "eur_log"),

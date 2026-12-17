@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240" role="img" aria-label="No photo available">
+  <rect width="200" height="240" rx="14" fill="#e9ecea"/>
+  <circle cx="100" cy="92" r="42" fill="#b9bfbc"/>
+  <path d="M30 222c4-46 34-72 70-72s66 26 70 72z" fill="#b9bfbc"/>
+  <text x="100" y="232" font-family="Barlow, Arial, sans-serif" font-size="13" fill="#6b716e" text-anchor="middle">No photo</text>
+</svg>
