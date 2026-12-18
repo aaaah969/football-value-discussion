@@ -316,8 +316,81 @@ def test_stops_cleanly_when_the_network_stays_down(fake_run, monkeypatch, capsys
         raise TimeoutError("timed out")
 
     monkeypatch.setattr(DL, "_get", fake_get)
-    assert DL.main(["--all", "--max-failures", "2"]) == 0
-    # two failures in a row, then one single-try connection test, then a clean stop: player 5 is never tried
-    assert [u.rsplit("/", 1)[1] for u, _ in asked] == ["2.jpg", "3.jpg", "4.jpg"] and asked[-1][1] == 1
+    assert DL.main(["--all", "--max-failures", "2", "--max-cooldowns", "1"]) == 0
+    # two failures in a row, then one connection test (with the usual retries), then a clean stop: 5 never tried
+    assert [u.rsplit("/", 1)[1] for u, _ in asked] == ["2.jpg", "3.jpg", "4.jpg"]
+    assert all(r is None for _, r in asked)                              # None = the full --retries, test included
     assert "still unreachable" in capsys.readouterr().out
     assert {f.name: f.read_bytes() for f in photos.iterdir()} == before   # photos and credits unchanged
+
+
+def _players(monkeypatch, n):
+    monkeypatch.setattr(DL, "select_players", lambda top, mv: list(range(1, n + 1)))
+    DL.save_cache("wikidata_lookup.json", {str(p): [f"Q{p}", f"File:{p}.jpg"] for p in range(1, n + 1)})
+    DL.save_cache("commons_files.json", {f"File:{p}.jpg": {"thumb": f"https://thumb.invalid/{p}.jpg", "artist": "A",
+                                         "license": "CC BY 4.0", "license_url": "", "source_page": f"s{p}"}
+                                         for p in range(1, n + 1)})
+
+
+def test_stops_only_after_the_set_number_of_failed_test_rounds(fake_run, monkeypatch, capsys):
+    photos, att, cache, before = fake_run
+    _players(monkeypatch, 12)
+    asked, pauses = [], []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        asked.append(url)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    monkeypatch.setattr(DL.time, "sleep", pauses.append)
+    assert DL.main(["--all", "--max-failures", "2", "--max-cooldowns", "3", "--cooldown", "99", "--pause", "0"]) == 0
+    # players 2 and 3 fail, then three pause-and-test rounds (4, 5, 6) fail, then it stops: 7-12 never tried
+    assert [u.rsplit("/", 1)[1] for u in asked] == ["2.jpg", "3.jpg", "4.jpg", "5.jpg", "6.jpg"]
+    assert pauses.count(99) == 3
+    out = capsys.readouterr().out
+    assert "pause 3 of 3" in out and "still unreachable" in out
+    assert {f.name: f.read_bytes() for f in photos.iterdir()} == before
+
+
+def test_a_successful_test_resets_the_counters_and_the_run_continues(fake_run, monkeypatch, capsys):
+    photos, att, cache, before = fake_run
+    _players(monkeypatch, 8)
+    pauses = []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        if url.rsplit("/", 1)[1] in ("2.jpg", "3.jpg", "4.jpg", "6.jpg", "7.jpg"):
+            raise TimeoutError("timed out")
+        return _jpeg()
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    monkeypatch.setattr(DL.time, "sleep", pauses.append)
+    assert DL.main(["--all", "--max-failures", "2", "--max-cooldowns", "2", "--cooldown", "99", "--pause", "0"]) == 0
+    # 2, 3 fail; test round 1 (4) fails; round 2 (5) succeeds and resets; 6, 7 fail; round 1 again (8) succeeds
+    assert pauses.count(99) == 3
+    out = capsys.readouterr().out
+    assert "still unreachable" not in out and out.count("pause 1 of 2") == 2
+    assert sorted(DL.read_attribution(att)) == [1, 5, 8]
+    assert (cache / "failed_downloads.txt").read_text().split() == ["2", "3", "4", "6", "7"]
+    assert (photos / "1.webp").read_bytes() == before["1.webp"]
+
+
+@pytest.mark.parametrize("code", [404, 429])
+def test_a_server_answer_resets_the_count_and_never_stops_the_run(fake_run, monkeypatch, capsys, code):
+    import urllib.error
+    photos, att, cache, before = fake_run
+    _players(monkeypatch, 10)
+    asked, pauses = [], []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        asked.append(url)
+        n = int(url.rsplit("/", 1)[1].split(".")[0])
+        if n % 2:     # odd players: the server answers with an error (404, or 429 after all retries)
+            raise urllib.error.HTTPError(url, code, "error", {}, None)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    monkeypatch.setattr(DL.time, "sleep", pauses.append)
+    assert DL.main(["--all", "--max-failures", "2", "--max-cooldowns", "1", "--cooldown", "99", "--pause", "0"]) == 0
+    assert len(asked) == 9                                               # every pending player (2-10) was tried
+    assert 99 not in pauses and "still unreachable" not in capsys.readouterr().out
+    assert {f.name: f.read_bytes() for f in photos.iterdir()} == before
