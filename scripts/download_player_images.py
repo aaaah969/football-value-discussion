@@ -21,15 +21,24 @@ Source and permissions
     as the Wikimedia API etiquette asks, then stored as a 160 px wide WebP (about 7.5 KB each).
 
 Resumable: a player counts as done when both the photo and its credit line exist, so a stopped run (rate limit,
-network error, Ctrl+C) simply continues where it stopped. Rate limits (HTTP 429/503) are waited out as the server
-asks (Retry-After) with growing back-off.
+network error, Ctrl+C) simply continues where it stopped; photos already done are never downloaded again.
+Rate limits (HTTP 429/503) are waited out as the server asks (Retry-After). Timeouts (Windows: WinError 10060),
+reset connections and downloads cut off half-way are retried with growing back-off (10, 20, 40, 80 s, with a little
+random jitter) and then skipped; a re-run retries them. If many photos fail in a row (--max-failures, default 10),
+the script pauses (--cooldown, default 5 minutes), tests the connection once and, if Wikimedia is still unreachable,
+stops cleanly so it does not run through thousands of photos with no network. Failed player IDs are listed at the
+end and saved to scripts/.photo_cache/failed_downloads.txt. On a slow or unreliable connection, for example:
+
+    python scripts/download_player_images.py --all --pause 2 --timeout 60 --retries 6
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import html
+import http.client
 import json
+import random
 import re
 import sys
 import time
@@ -49,6 +58,12 @@ PHOTO_WIDTH, WEBP_QUALITY = 160, 80    # what is stored: 160 px wide WebP
 BATCH_WIKIDATA, BATCH_COMMONS = 400, 40
 CACHE_DIR = ROOT / "scripts" / ".photo_cache"     # look-up results, so a stopped run does not repeat them (not in Git)
 FIELDS = ["player_id", "file", "wikidata", "commons_file", "artist", "license", "license_url", "source_page"]
+TIMEOUT = 30.0                          # seconds to connect, and per read; --timeout changes it
+RETRIES = 5                             # tries per request; --retries changes it
+BACKOFF_BASE, MAX_WAIT = 10, 300        # back-off 10, 20, 40, 80, 160 s; no single wait longer than 5 minutes
+# Errors worth retrying: timeouts (WinError 10060), refused/reset connections, DNS failures (all OSError,
+# URLError included) and a response cut off mid-download (http.client.IncompleteRead and friends).
+NETWORK_ERRORS = (OSError, http.client.HTTPException)
 _FREE = re.compile(r"^(cc0|cc[- ]zero|public domain|pd\b|pd-|cc[- ]by(-sa)?(\s+\d[\w.]*)?(\s+[a-z]{2})?\s*$)", re.I)
 
 
@@ -109,7 +124,22 @@ def extension_of(url: str) -> str:
 
 
 # --------------------------------------------------------------------------- network
-def _get(url: str, params: dict, agent: str, post: bool = False) -> bytes:
+def _rel(p: Path) -> Path:
+    """Path relative to the repo root for messages (as is, if it lies elsewhere)."""
+    try:
+        return p.relative_to(ROOT)
+    except ValueError:
+        return p
+
+
+def backoff(attempt: int) -> float:
+    """Seconds to wait before retry number attempt+2: 10, 20, 40, 80, 160 ... (capped), with +-20% jitter."""
+    return min(BACKOFF_BASE * 2 ** attempt, MAX_WAIT) * random.uniform(0.8, 1.2)
+
+
+def _get(url: str, params: dict, agent: str, post: bool = False,
+         timeout: float | None = None, retries: int | None = None) -> bytes:
+    """Fetch url, retrying rate limits and network errors. timeout applies to connecting and to each read."""
     headers = {"User-Agent": agent, "Accept": "application/json, image/*"}
     if post:                                                       # long SPARQL queries go as a form POST
         accept = "application/sparql-results+json" if url == SPARQL else "application/json"
@@ -119,24 +149,28 @@ def _get(url: str, params: dict, agent: str, post: bool = False) -> bytes:
     else:
         req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params) if params else url,
                                      headers=headers)
-    for attempt in range(8):
+    retries = RETRIES if retries is None else max(1, retries)
+    timeout = TIMEOUT if timeout is None else timeout
+    for attempt in range(retries):
+        last = attempt == retries - 1
         try:
-            with urllib.request.urlopen(req, timeout=90) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
-            if e.code in (429, 502, 503, 504) and attempt < 7:             # rate limited: wait as asked, then retry
+            if e.code in (429, 502, 503, 504) and not last:                # rate limited: wait as asked, then retry
                 wait = e.headers.get("Retry-After", "")
-                wait = int(wait) if wait.isdigit() else 65 * (attempt + 1)
-                wait = min(max(wait, 5), 300)
+                wait = int(wait) if wait.isdigit() else backoff(attempt)
+                wait = min(max(wait, 5), MAX_WAIT)
                 print(f"  rate limited ({e.code}), waiting {wait} s")
                 time.sleep(wait)
                 continue
             raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:   # network hiccup: back off, retry
-            if attempt == 7:
+        except NETWORK_ERRORS as e:          # timeout (WinError 10060), reset, cut-off download: back off, retry
+            if last:
                 raise
-            print(f"  network error ({e}), retrying in {20 * (attempt + 1)} s")
-            time.sleep(20 * (attempt + 1))
+            wait = backoff(attempt)
+            print(f"  network error ({e!r}), retry {attempt + 2} of {retries} in {wait:.0f} s", flush=True)
+            time.sleep(wait)
     raise RuntimeError("unreachable")
 
 
@@ -239,6 +273,7 @@ def convert_existing(folder: Path, credits: dict[int, dict]) -> int:
 
 
 def main(argv=None) -> int:
+    global TIMEOUT, RETRIES                                           # set from --timeout / --retries
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--top", type=int, default=300, help="most valuable players to look up (default 300)")
     ap.add_argument("--all", action="store_true", help="look up every player in the app")
@@ -248,7 +283,15 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--refresh-lookup", action="store_true", help="ignore cached Wikidata/Commons look-ups")
     ap.add_argument("--convert-only", action="store_true", help="only re-encode existing photos as WebP")
+    ap.add_argument("--timeout", type=float, default=TIMEOUT,
+                    help=f"seconds to wait to connect and for each read (default {TIMEOUT:g})")
+    ap.add_argument("--retries", type=int, default=RETRIES, help=f"tries per request (default {RETRIES})")
+    ap.add_argument("--max-failures", type=int, default=10,
+                    help="photos failing in a row before the script pauses, tests the connection and stops "
+                         "if it is still down (default 10; 0 = never stop)")
+    ap.add_argument("--cooldown", type=float, default=300, help="seconds to pause before that test (default 300)")
     a = ap.parse_args(argv)
+    TIMEOUT, RETRIES = a.timeout, max(1, a.retries)
     agent = "football-value-discussion-photo-fetcher/1.1 (offline photos for a student ML project" + \
         (f"; {a.contact}" if a.contact else "") + ")"
     PI.PHOTOS.mkdir(parents=True, exist_ok=True)
@@ -258,7 +301,7 @@ def main(argv=None) -> int:
         n = convert_existing(PI.PHOTOS, credits)
         if n:
             print(f"re-encoded {n} existing photos as {PHOTO_WIDTH} px WebP")
-        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if PI.photo_path(p)})
+        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if PI.photo_path(p, PI.PHOTOS)})
     if a.convert_only:
         return 0
 
@@ -294,29 +337,56 @@ def main(argv=None) -> int:
     todo = [(pid, item, title) for pid in wanted if pid in found
             for item, title in [found[pid]] if title in files]
     print(f"{len(todo)} with a free licence (CC0, PD, CC BY, CC BY-SA)", flush=True)
-    saved = failed = 0
-    for k, (pid, item, title) in enumerate(todo, 1):
-        f = files[title]
-        if a.dry_run:
-            print(f"would save {pid}.webp: {title} ({f['license']})")
-            continue
-        try:
-            out = save_photo(pid, _get(f["thumb"], {}, agent), PI.PHOTOS)
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:   # skip one bad photo, keep going
-            print(f"  skipped {pid}: {e}")
-            failed += 1
-            continue
-        row = {"player_id": pid, "file": out.name, "wikidata": item, "commons_file": title, **f}
-        credits[pid] = row
-        append_attribution(PI.ATTRIBUTION, row)                      # saved as it goes: safe to stop any time
-        saved += 1
-        if k % 100 == 0:
-            print(f"  {k} of {len(todo)} done", flush=True)
-        time.sleep(a.pause)
+    saved, failed_ids, streak, stopped = 0, [], 0, ""
+    try:
+        for k, (pid, item, title) in enumerate(todo, 1):
+            f = files[title]
+            if a.dry_run:
+                print(f"would save {pid}.webp: {title} ({f['license']})")
+                continue
+            probe = a.max_failures > 0 and streak >= a.max_failures
+            if probe:                                                   # many failures in a row: network down?
+                print(f"  {streak} photos failed in a row; pausing {a.cooldown:.0f} s, then testing the connection",
+                      flush=True)
+                time.sleep(a.cooldown)
+            try:
+                out = save_photo(pid, _get(f["thumb"], {}, agent, retries=1 if probe else None), PI.PHOTOS)
+            except (*NETWORK_ERRORS, ValueError) as e:                  # skip one bad photo, keep going
+                print(f"  skipped {pid}: {e!r}", flush=True)
+                failed_ids.append(pid)
+                if isinstance(e, (urllib.error.HTTPError, ValueError)):  # the server answered: not an outage
+                    continue
+                streak += 1
+                if probe:
+                    stopped = "Wikimedia is still unreachable"
+                    break
+                continue
+            streak = 0
+            row = {"player_id": pid, "file": out.name, "wikidata": item, "commons_file": title, **f}
+            credits[pid] = row
+            append_attribution(PI.ATTRIBUTION, row)                  # saved as it goes: safe to stop any time
+            saved += 1
+            if k % 100 == 0:
+                print(f"  {k} of {len(todo)} done", flush=True)
+            time.sleep(a.pause)
+    except KeyboardInterrupt:
+        stopped = "stopped with Ctrl+C"
     if not a.dry_run:                                                   # tidy: one sorted line per photo
-        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if PI.photo_path(p)})
-    print(f"saved {saved} photos ({failed} failed, re-run to retry) to {PI.PHOTOS.relative_to(ROOT)}; "
-          f"total {PI.count_photos()}")
+        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if PI.photo_path(p, PI.PHOTOS)})
+    if failed_ids and not a.dry_run:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        (CACHE_DIR / "failed_downloads.txt").write_text("\n".join(map(str, failed_ids)) + "\n", encoding="utf-8")
+    left = sum(1 for pid, _, _ in todo if not is_done(pid, credits, PI.PHOTOS))
+    print(f"saved {saved} photos, {len(failed_ids)} failed, {left} still to download; "
+          f"total {PI.count_photos(PI.PHOTOS)} in {_rel(PI.PHOTOS)}")
+    if failed_ids:
+        more = f" (+{len(failed_ids) - 20} more)" if len(failed_ids) > 20 else ""
+        print(f"failed player IDs: {', '.join(map(str, failed_ids[:20]))}{more}; "
+              f"full list in {_rel(CACHE_DIR / 'failed_downloads.txt')}")
+    if stopped:
+        print(f"{stopped}. Nothing is lost: run the same command again later to continue.")
+    elif left and not a.dry_run:
+        print("Run the same command again to retry the ones that failed.")
     return 0
 
 

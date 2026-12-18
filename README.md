@@ -101,6 +101,8 @@ page calls an API.
    ```powershell
    .\.venv\Scripts\python.exe -m pip install pillow
    .\.venv\Scripts\python.exe scripts\download_player_images.py --all   # every player; resumable
+   # on a slow or unreliable connection (timeouts such as WinError 10060):
+   .\.venv\Scripts\python.exe scripts\download_player_images.py --all --pause 2 --timeout 60 --retries 6
    ```
 
    Photos are matched by the stable Transfermarkt player ID through Wikidata (property P2446) and come only from
@@ -109,7 +111,10 @@ page calls an API.
    (160 px wide, about 7.5 KB) with its credit in `app/assets/players/attribution.csv`, shown under each photo.
    The run can be stopped and restarted at any time: a player is done when both the photo and its credit exist,
    and Wikidata/Commons look-ups are cached in `scripts/.photo_cache/` (not in Git). Rate limits (HTTP 429) are
-   waited out as Wikimedia asks. Transfermarkt's own photos are not used: they are not openly licensed. Players
+   waited out as Wikimedia asks; timeouts and cut-off downloads are retried with growing back-off and then skipped
+   (a re-run retries them, and their IDs are saved in `scripts/.photo_cache/failed_downloads.txt`). If 10 photos
+   in a row fail, the script pauses 5 minutes, tests the connection once and stops cleanly if Wikimedia is still
+   unreachable. Transfermarkt's own photos are not used: they are not openly licensed. Players
    without a free photo (about 55%, mostly lower-value players) get `app/assets/placeholder_player.svg`.
 3. Disconnect and run `streamlit run app\streamlit_app.py`. The Barlow fonts (SIL Open Font License) and the
    flag font are served from `app/static/fonts/` through `server.enableStaticServing` in `.streamlit/config.toml`. Usage statistics are
@@ -142,11 +147,11 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
-86 tests: the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+92 tests: the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
 (`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
 all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
 inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required
-inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network: every shipped photo is a real WebP image named by an app player ID with exactly one free-licence credit; the downloader stores 160 px WebP, resumes correctly and waits out rate limits).
+inputs, impossible inputs, what-if recomputation) and photos (`test_player_images.py`, no network: every shipped photo is a real WebP image named by an app player ID with exactly one free-licence credit; the downloader stores 160 px WebP, resumes correctly without re-downloading finished photos, waits out rate limits, retries timeouts and cut-off downloads with back-off, and stops cleanly when the network stays down).
 
 ## About the data and the scripts
 
