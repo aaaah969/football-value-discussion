@@ -187,3 +187,137 @@ def test_rate_limit_is_waited_out(monkeypatch):
     monkeypatch.setattr(DL.time, "sleep", waits.append)
     assert DL._get("https://example.invalid/x", {}, "test") == b"ok"
     assert waits == [7, 7] and len(calls) == 3
+
+
+# --- downloader: timeouts, retries and safe stop (no network: urlopen and the download are faked) ---
+
+class _Resp:
+    def __init__(self, data):
+        self.data = data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self.data
+
+
+def test_backoff_grows_with_jitter_and_is_capped():
+    for attempt, base in enumerate([10, 20, 40, 80, 160]):
+        for _ in range(50):
+            assert 0.8 * base <= DL.backoff(attempt) <= 1.2 * base
+    assert DL.backoff(20) <= 1.2 * DL.MAX_WAIT
+
+
+def test_timeouts_and_cut_off_downloads_are_retried(monkeypatch):
+    import http.client
+    import urllib.error
+    calls, waits = [], []
+
+    def fake_urlopen(req, timeout):
+        calls.append(timeout)
+        if len(calls) == 1:   # what WinError 10060 looks like through urllib
+            raise urllib.error.URLError(TimeoutError(10060, "connection attempt failed"))
+        if len(calls) == 2:
+            raise http.client.IncompleteRead(b"half", 5000)
+        if len(calls) == 3:
+            raise ConnectionResetError(10054, "reset")
+        return _Resp(b"ok")
+
+    monkeypatch.setattr(DL.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(DL.time, "sleep", waits.append)
+    assert DL._get("https://example.invalid/x", {}, "test", timeout=12) == b"ok"
+    assert calls == [12, 12, 12, 12] and len(waits) == 3
+    assert 8 <= waits[0] <= 12 and 16 <= waits[1] <= 24 and 32 <= waits[2] <= 48   # 10, 20, 40 s +-20%
+
+
+def test_gives_up_after_the_configured_tries(monkeypatch):
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(DL.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(DL.time, "sleep", lambda s: None)
+    with pytest.raises(TimeoutError):
+        DL._get("https://example.invalid/x", {}, "test", retries=3)
+    assert len(calls) == 3
+
+
+def test_not_found_is_not_retried(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(DL.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(urllib.error.HTTPError):
+        DL._get("https://example.invalid/x", {}, "test")
+    assert len(calls) == 1
+
+
+@pytest.fixture
+def fake_run(tmp_path, monkeypatch):
+    """A tiny photo folder with one finished player (1) and four to download (2-5), all look-ups cached."""
+    pytest.importorskip("PIL.Image")
+    photos, cache = tmp_path / "players", tmp_path / "cache"
+    photos.mkdir()
+    DL.save_photo(1, _jpeg(), photos)
+    att = photos / "attribution.csv"
+    DL.write_attribution(att, {1: {"player_id": 1, "file": "1.webp", "wikidata": "Q1", "commons_file": "File:1.jpg",
+                                   "artist": "A", "license": "CC0", "license_url": "", "source_page": "s1"}})
+    monkeypatch.setattr(PI, "PHOTOS", photos)
+    monkeypatch.setattr(PI, "ATTRIBUTION", att)
+    monkeypatch.setattr(DL, "CACHE_DIR", cache)
+    monkeypatch.setattr(DL, "select_players", lambda top, mv: [1, 2, 3, 4, 5])
+    DL.save_cache("wikidata_lookup.json", {str(p): [f"Q{p}", f"File:{p}.jpg"] for p in range(1, 6)})
+    DL.save_cache("commons_files.json", {f"File:{p}.jpg": {"thumb": f"https://thumb.invalid/{p}.jpg", "artist": "A",
+                                         "license": "CC BY 4.0", "license_url": "", "source_page": f"s{p}"}
+                                         for p in range(1, 6)})
+    monkeypatch.setattr(DL.time, "sleep", lambda s: None)
+    before = {f.name: f.read_bytes() for f in photos.iterdir()}
+    return photos, att, cache, before
+
+
+def test_resumed_run_skips_finished_players_and_keeps_their_files(fake_run, monkeypatch):
+    photos, att, cache, before = fake_run
+    asked = []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        asked.append(url)
+        if url.endswith("/3.jpg"):
+            raise TimeoutError("timed out")
+        return _jpeg()
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    assert DL.main(["--all"]) == 0
+    assert "https://thumb.invalid/1.jpg" not in asked                  # finished player not downloaded again
+    assert (photos / "1.webp").read_bytes() == before["1.webp"]       # and its photo untouched
+    credits = DL.read_attribution(att)
+    assert sorted(credits) == [1, 2, 4, 5] and credits[1]["artist"] == "A" and credits[1]["license"] == "CC0"
+    assert (cache / "failed_downloads.txt").read_text().split() == ["3"]
+    asked.clear()
+    assert DL.main(["--all"]) == 0                                     # the next run retries only the failure
+    assert asked == ["https://thumb.invalid/3.jpg"]
+
+
+def test_stops_cleanly_when_the_network_stays_down(fake_run, monkeypatch, capsys):
+    photos, att, cache, before = fake_run
+    asked = []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        asked.append((url, retries))
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    assert DL.main(["--all", "--max-failures", "2"]) == 0
+    # two failures in a row, then one single-try connection test, then a clean stop: player 5 is never tried
+    assert [u.rsplit("/", 1)[1] for u, _ in asked] == ["2.jpg", "3.jpg", "4.jpg"] and asked[-1][1] == 1
+    assert "still unreachable" in capsys.readouterr().out
+    assert {f.name: f.read_bytes() for f in photos.iterdir()} == before   # photos and credits unchanged
