@@ -254,9 +254,18 @@ def save_photo(pid: int, data: bytes, folder: Path) -> Path:
     return out
 
 
+def _local_photo(pid: int, folder: Path) -> Path | None:
+    """PI.photo_path, but a file that vanishes while being checked (is_file() then stat(), e.g. on Windows while
+    another program removes it) counts as missing instead of crashing the run."""
+    try:
+        return PI.photo_path(pid, folder)
+    except FileNotFoundError:
+        return None
+
+
 def is_done(pid: int, credits: dict[int, dict], folder: Path) -> bool:
     """Done = a WebP photo and its credit line both exist."""
-    p = PI.photo_path(pid, folder)
+    p = _local_photo(pid, folder)
     return p is not None and p.suffix == ".webp" and pid in credits
 
 
@@ -304,7 +313,7 @@ def main(argv=None) -> int:
         n = convert_existing(PI.PHOTOS, credits)
         if n:
             print(f"re-encoded {n} existing photos as {PHOTO_WIDTH} px WebP")
-        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if PI.photo_path(p, PI.PHOTOS)})
+        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if _local_photo(p, PI.PHOTOS)})
     if a.convert_only:
         return 0
 
@@ -377,7 +386,7 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         stopped = "stopped with Ctrl+C"
     if not a.dry_run:                                                   # tidy: one sorted line per photo
-        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if PI.photo_path(p, PI.PHOTOS)})
+        write_attribution(PI.ATTRIBUTION, {p: r for p, r in credits.items() if _local_photo(p, PI.PHOTOS)})
     if failed_ids and not a.dry_run:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         (CACHE_DIR / "failed_downloads.txt").write_text("\n".join(map(str, failed_ids)) + "\n", encoding="utf-8")
