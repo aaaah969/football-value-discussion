@@ -394,3 +394,59 @@ def test_a_server_answer_resets_the_count_and_never_stops_the_run(fake_run, monk
     assert len(asked) == 9                                               # every pending player (2-10) was tried
     assert 99 not in pauses and "still unreachable" not in capsys.readouterr().out
     assert {f.name: f.read_bytes() for f in photos.iterdir()} == before
+
+
+# --- a photo that vanishes between is_file() and stat() (seen on Windows): counts as missing, no crash ---
+
+@pytest.fixture
+def vanishing_png(monkeypatch):
+    """Make <pid>.png for player 3 look present to is_file() but raise FileNotFoundError on stat()."""
+    real_is_file, real_stat = Path.is_file, Path.stat
+
+    def is_file(self):
+        return True if self.name == "3.png" else real_is_file(self)
+
+    def stat(self, *a, **k):
+        if self.name == "3.png":
+            raise FileNotFoundError(2, "The system cannot find the file specified", str(self))
+        return real_stat(self, *a, **k)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    monkeypatch.setattr(Path, "stat", stat)
+
+
+def test_vanishing_photo_counts_as_not_done(tmp_path, vanishing_png):
+    pytest.importorskip("PIL.Image")
+    DL.save_photo(1, _jpeg(), tmp_path)
+    credits = {1: {"player_id": 1, "file": "1.webp"}, 3: {"player_id": 3, "file": "3.webp"}}
+    with pytest.raises(FileNotFoundError):
+        PI.photo_path(3, tmp_path)                                     # the app helper itself is unchanged
+    assert DL._local_photo(3, tmp_path) is None
+    assert not DL.is_done(3, credits, tmp_path)
+    assert DL.is_done(1, credits, tmp_path)
+
+
+def test_other_os_errors_are_not_hidden(tmp_path, monkeypatch):
+    def broken(pid, folder):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(DL.PI, "photo_path", broken)
+    with pytest.raises(PermissionError):
+        DL._local_photo(1, tmp_path)
+
+
+def test_run_finishes_and_tidy_keeps_real_photos_when_a_file_vanishes(fake_run, monkeypatch, vanishing_png, capsys):
+    photos, att, cache, before = fake_run
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        if url.endswith("/3.jpg"):
+            raise TimeoutError("timed out")
+        return _jpeg()
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    assert DL.main(["--all"]) == 0                                     # no FileNotFoundError at the summary
+    out = capsys.readouterr().out
+    assert "saved 3 photos, 1 failed, 1 still to download" in out
+    credits = DL.read_attribution(att)
+    assert sorted(credits) == [1, 2, 4, 5]                             # every real photo keeps its credit
+    assert credits[1]["artist"] == "A" and (photos / "1.webp").read_bytes() == before["1.webp"]
