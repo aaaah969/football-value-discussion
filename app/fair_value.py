@@ -33,20 +33,20 @@ class Verdict:
     title: str            # one-line verdict for the player view
     icon: str             # Material Symbols name
     color: str            # Streamlit badge color
-    hex: str              # chart color (light surface)
+    hex: str              # chart color (dark #111111 surface; "within" is the recessive gray midpoint)
     meaning: str
 
 
 VERDICTS = {
     "below": Verdict("below", "Below range", "Transfermarkt values him below what his data says",
-                     "arrow_downward", "blue", "#257de0",
+                     "arrow_downward", "blue", "#338ced",
                      "Transfermarkt's value is lower than the model's range. Either he is cheap for what he does, or "
                      "something the data cannot see (injury, contract, form after June 2025) holds his value down."),
     "within": Verdict("within", "Within range", "Transfermarkt's value is in line with his data",
-                      "check", "gray", "#9a9a9a",
+                      "check", "gray", "#5a5a5a",
                       "Transfermarkt's value is inside the model's 80% range: nothing unusual."),
     "above": Verdict("above", "Above range", "Transfermarkt values him above what his data says",
-                     "arrow_upward", "red", "#ec4647",
+                     "arrow_upward", "red", "#eb6263",
                      "Transfermarkt's value is higher than the model's range. Either the market pays a premium, or "
                      "something the data cannot see (potential, fame, a breakout after June 2025) lifts his value."),
 }

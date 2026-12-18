@@ -4,6 +4,7 @@ Run from the repo root:  streamlit run app/streamlit_app.py
 Pages: "Fair value check" (saved 2026 results; logic in fair_value.py and fv_charts.py) and "Value predictor"
 (what-if and new-player estimates from the saved model; logic in src/predictor.py, src/feature_inputs.py and
 predictor_view.py). Player photos are local files (player_images.py); nothing needs the internet.
+Design: .streamlit/config.toml (colors, fonts) and ui_theme.py (cards, glow, player cards); flags: league_flags.py.
 """
 from pathlib import Path
 
