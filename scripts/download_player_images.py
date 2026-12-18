@@ -25,8 +25,9 @@ network error, Ctrl+C) simply continues where it stopped; photos already done ar
 Rate limits (HTTP 429/503) are waited out as the server asks (Retry-After). Timeouts (Windows: WinError 10060),
 reset connections and downloads cut off half-way are retried with growing back-off (10, 20, 40, 80 s, with a little
 random jitter) and then skipped; a re-run retries them. If many photos fail in a row (--max-failures, default 10),
-the script pauses (--cooldown, default 5 minutes), tests the connection once and, if Wikimedia is still unreachable,
-stops cleanly so it does not run through thousands of photos with no network. Failed player IDs are listed at the
+the script pauses (--cooldown, default 5 minutes) and tests the connection with the usual retries; only if that
+fails --max-cooldowns times in a row (default 3), with no photo or server answer in between, does it stop
+cleanly, so it does not run through thousands of photos with no network. Failed player IDs are listed at the
 end and saved to scripts/.photo_cache/failed_downloads.txt. On a slow or unreliable connection, for example:
 
     python scripts/download_player_images.py --all --pause 2 --timeout 60 --retries 6
@@ -290,6 +291,8 @@ def main(argv=None) -> int:
                     help="photos failing in a row before the script pauses, tests the connection and stops "
                          "if it is still down (default 10; 0 = never stop)")
     ap.add_argument("--cooldown", type=float, default=300, help="seconds to pause before that test (default 300)")
+    ap.add_argument("--max-cooldowns", type=int, default=3,
+                    help="pause-and-test rounds that must all fail before the script stops (default 3)")
     a = ap.parse_args(argv)
     TIMEOUT, RETRIES = a.timeout, max(1, a.retries)
     agent = "football-value-discussion-photo-fetcher/1.1 (offline photos for a student ML project" + \
@@ -337,7 +340,7 @@ def main(argv=None) -> int:
     todo = [(pid, item, title) for pid in wanted if pid in found
             for item, title in [found[pid]] if title in files]
     print(f"{len(todo)} with a free licence (CC0, PD, CC BY, CC BY-SA)", flush=True)
-    saved, failed_ids, streak, stopped = 0, [], 0, ""
+    saved, failed_ids, streak, cooldowns, stopped = 0, [], 0, 0, ""
     try:
         for k, (pid, item, title) in enumerate(todo, 1):
             f = files[title]
@@ -346,22 +349,24 @@ def main(argv=None) -> int:
                 continue
             probe = a.max_failures > 0 and streak >= a.max_failures
             if probe:                                                   # many failures in a row: network down?
-                print(f"  {streak} photos failed in a row; pausing {a.cooldown:.0f} s, then testing the connection",
-                      flush=True)
+                cooldowns += 1
+                print(f"  {streak} photos failed in a row; pause {cooldowns} of {a.max_cooldowns}: "
+                      f"{a.cooldown:.0f} s, then testing the connection", flush=True)
                 time.sleep(a.cooldown)
             try:
-                out = save_photo(pid, _get(f["thumb"], {}, agent, retries=1 if probe else None), PI.PHOTOS)
+                out = save_photo(pid, _get(f["thumb"], {}, agent), PI.PHOTOS)   # full retries, also for the test
             except (*NETWORK_ERRORS, ValueError) as e:                  # skip one bad photo, keep going
                 print(f"  skipped {pid}: {e!r}", flush=True)
                 failed_ids.append(pid)
                 if isinstance(e, (urllib.error.HTTPError, ValueError)):  # the server answered: not an outage
+                    streak = cooldowns = 0
                     continue
                 streak += 1
-                if probe:
+                if probe and cooldowns >= a.max_cooldowns:
                     stopped = "Wikimedia is still unreachable"
                     break
                 continue
-            streak = 0
+            streak = cooldowns = 0
             row = {"player_id": pid, "file": out.name, "wikidata": item, "commons_file": title, **f}
             credits[pid] = row
             append_attribution(PI.ATTRIBUTION, row)                  # saved as it goes: safe to stop any time
