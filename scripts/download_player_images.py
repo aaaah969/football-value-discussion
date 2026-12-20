@@ -7,6 +7,7 @@ Run from the repo root (needs internet and Pillow; the app itself needs neither)
     python scripts/download_player_images.py --top 1000       # more players
     python scripts/download_player_images.py --dry-run        # show what would be downloaded
     python scripts/download_player_images.py --convert-only   # re-encode existing JPG/PNG photos as WebP
+    python scripts/download_player_images.py --all --limit 500   # download in batches of 500 photos per run
 
 Source and permissions
   - Players are matched by their stable Transfermarkt player ID (the project's player_id) through Wikidata property
@@ -22,7 +23,8 @@ Source and permissions
 
 Resumable: a player counts as done when both the photo and its credit line exist, so a stopped run (rate limit,
 network error, Ctrl+C) simply continues where it stopped; photos already done are never downloaded again.
-Rate limits (HTTP 429/503) are waited out as the server asks (Retry-After). Timeouts (Windows: WinError 10060),
+Rate limits (HTTP 429/503) are waited out as the server asks (Retry-After, up to 15 minutes), and after a 429 the
+pause between photos doubles (up to --max-pause) and shrinks back once downloads go well. Timeouts (Windows: WinError 10060),
 reset connections and downloads cut off half-way are retried with growing back-off (10, 20, 40, 80 s, with a little
 random jitter) and then skipped; a re-run retries them. If many photos fail in a row (--max-failures, default 10),
 the script pauses (--cooldown, default 5 minutes) and tests the connection with the usual retries; only if that
@@ -62,6 +64,8 @@ FIELDS = ["player_id", "file", "wikidata", "commons_file", "artist", "license", 
 TIMEOUT = 30.0                          # seconds to connect, and per read; --timeout changes it
 RETRIES = 5                             # tries per request; --retries changes it
 BACKOFF_BASE, MAX_WAIT = 10, 300        # back-off 10, 20, 40, 80, 160 s; no single wait longer than 5 minutes
+MAX_RETRY_AFTER = 900                   # a rate limit's Retry-After is honoured up to 15 minutes
+RATE_LIMITED = 0                        # rate-limit answers (HTTP 429) seen so far; main() slows down when it grows
 # Errors worth retrying: timeouts (WinError 10060), refused/reset connections, DNS failures (all OSError,
 # URLError included) and a response cut off mid-download (http.client.IncompleteRead and friends).
 NETWORK_ERRORS = (OSError, http.client.HTTPException)
@@ -150,6 +154,7 @@ def _get(url: str, params: dict, agent: str, post: bool = False,
     else:
         req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params) if params else url,
                                      headers=headers)
+    global RATE_LIMITED
     retries = RETRIES if retries is None else max(1, retries)
     timeout = TIMEOUT if timeout is None else timeout
     for attempt in range(retries):
@@ -158,10 +163,12 @@ def _get(url: str, params: dict, agent: str, post: bool = False,
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
+            if e.code == 429:
+                RATE_LIMITED += 1
             if e.code in (429, 502, 503, 504) and not last:                # rate limited: wait as asked, then retry
-                wait = e.headers.get("Retry-After", "")
-                wait = int(wait) if wait.isdigit() else backoff(attempt)
-                wait = min(max(wait, 5), MAX_WAIT)
+                wait = (e.headers or {}).get("Retry-After", "")
+                wait = min(max(int(wait), 5), MAX_RETRY_AFTER) if wait.isdigit() else min(max(backoff(attempt), 5),
+                                                                                           MAX_WAIT)
                 print(f"  rate limited ({e.code}), waiting {wait} s")
                 time.sleep(wait)
                 continue
@@ -245,7 +252,13 @@ def save_photo(pid: int, data: bytes, folder: Path) -> Path:
     """Write <pid>.webp atomically and remove older JPG/PNG copies of the same player."""
     out = folder / f"{int(pid)}.webp"
     tmp = folder / f".{int(pid)}.webp.part"
-    tmp.write_bytes(to_webp(data))
+    try:
+        webp = to_webp(data)
+    except SystemExit:
+        raise
+    except Exception as e:          # not a readable image (PIL raises OSError subclasses): a bad file, not an outage
+        raise ValueError(f"not a readable image: {e!r}") from e
+    tmp.write_bytes(webp)
     tmp.replace(out)
     for ext in PI.EXTENSIONS:
         old = folder / f"{int(pid)}{ext}"
@@ -300,6 +313,11 @@ def main(argv=None) -> int:
                     help="photos failing in a row before the script pauses, tests the connection and stops "
                          "if it is still down (default 10; 0 = never stop)")
     ap.add_argument("--cooldown", type=float, default=300, help="seconds to pause before that test (default 300)")
+    ap.add_argument("--limit", type=int, default=0,
+                    help="stop after saving this many photos, to download in batches (default 0 = no limit)")
+    ap.add_argument("--max-pause", type=float, default=10,
+                    help="when Wikimedia answers 'too many requests', the pause between photos doubles up to this "
+                         "many seconds, then shrinks back towards --pause while downloads go well (default 10)")
     ap.add_argument("--max-cooldowns", type=int, default=3,
                     help="pause-and-test rounds that must all fail before the script stops (default 3)")
     a = ap.parse_args(argv)
@@ -350,6 +368,8 @@ def main(argv=None) -> int:
             for item, title in [found[pid]] if title in files]
     print(f"{len(todo)} with a free licence (CC0, PD, CC BY, CC BY-SA)", flush=True)
     saved, failed_ids, streak, cooldowns, stopped = 0, [], 0, 0, ""
+    pause, calm = a.pause, 0                                            # adaptive pause between photos
+
     try:
         for k, (pid, item, title) in enumerate(todo, 1):
             f = files[title]
@@ -362,11 +382,14 @@ def main(argv=None) -> int:
                 print(f"  {streak} photos failed in a row; pause {cooldowns} of {a.max_cooldowns}: "
                       f"{a.cooldown:.0f} s, then testing the connection", flush=True)
                 time.sleep(a.cooldown)
+            limited_before = RATE_LIMITED
             try:
                 out = save_photo(pid, _get(f["thumb"], {}, agent), PI.PHOTOS)   # full retries, also for the test
             except (*NETWORK_ERRORS, ValueError) as e:                  # skip one bad photo, keep going
                 print(f"  skipped {pid}: {e!r}", flush=True)
                 failed_ids.append(pid)
+                if RATE_LIMITED > limited_before:
+                    pause, calm = min(max(pause * 2, 1.0), max(a.max_pause, a.pause)), 0
                 if isinstance(e, (urllib.error.HTTPError, ValueError)):  # the server answered: not an outage
                     streak = cooldowns = 0
                     continue
@@ -376,13 +399,24 @@ def main(argv=None) -> int:
                     break
                 continue
             streak = cooldowns = 0
+            if RATE_LIMITED > limited_before:                           # told to slow down: double the pause
+                pause, calm = min(max(pause * 2, 1.0), max(a.max_pause, a.pause)), 0
+                print(f"  rate limited: now pausing {pause:.1f} s between photos", flush=True)
+            else:
+                calm += 1
+                if calm >= 50 and pause > a.pause:                      # 50 good photos in a row: speed up again
+                    pause, calm = max(a.pause, pause / 1.5), 0
+                    print(f"  going well: now pausing {pause:.1f} s between photos", flush=True)
             row = {"player_id": pid, "file": out.name, "wikidata": item, "commons_file": title, **f}
             credits[pid] = row
             append_attribution(PI.ATTRIBUTION, row)                  # saved as it goes: safe to stop any time
             saved += 1
+            if a.limit and saved >= a.limit:
+                stopped = f"batch limit of {a.limit} photos reached"
+                break
             if k % 100 == 0:
                 print(f"  {k} of {len(todo)} done", flush=True)
-            time.sleep(a.pause)
+            time.sleep(pause)
     except KeyboardInterrupt:
         stopped = "stopped with Ctrl+C"
     if not a.dry_run:                                                   # tidy: one sorted line per photo

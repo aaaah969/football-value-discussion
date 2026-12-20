@@ -450,3 +450,68 @@ def test_run_finishes_and_tidy_keeps_real_photos_when_a_file_vanishes(fake_run, 
     credits = DL.read_attribution(att)
     assert sorted(credits) == [1, 2, 4, 5]                             # every real photo keeps its credit
     assert credits[1]["artist"] == "A" and (photos / "1.webp").read_bytes() == before["1.webp"]
+
+
+def test_limit_downloads_a_batch_and_the_next_run_continues(fake_run, monkeypatch, capsys):
+    photos, att, cache, before = fake_run
+    asked = []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        asked.append(url)
+        return _jpeg()
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    assert DL.main(["--all", "--limit", "2"]) == 0
+    assert len(asked) == 2 and sorted(DL.read_attribution(att)) == [1, 2, 3]
+    assert "batch limit of 2 photos reached" in capsys.readouterr().out
+    assert (photos / "1.webp").read_bytes() == before["1.webp"]
+    asked.clear()
+    assert DL.main(["--all", "--limit", "2"]) == 0                     # next batch picks up where it stopped
+    assert asked == ["https://thumb.invalid/4.jpg", "https://thumb.invalid/5.jpg"]
+    assert sorted(DL.read_attribution(att)) == [1, 2, 3, 4, 5]
+
+
+def test_unreadable_image_is_a_bad_file_not_an_outage(fake_run, monkeypatch, capsys):
+    photos, att, cache, before = fake_run
+    monkeypatch.setattr(DL, "_get", lambda url, *a, **k: b"<html>not an image</html>")
+    assert DL.main(["--all", "--max-failures", "2", "--max-cooldowns", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "pause" not in out and "unreachable" not in out             # no cooldowns: the server did answer
+    assert (cache / "failed_downloads.txt").read_text().split() == ["2", "3", "4", "5"]
+    assert not list(photos.glob(".*.part")) and sorted(DL.read_attribution(att)) == [1]
+    assert (photos / "1.webp").read_bytes() == before["1.webp"]
+
+
+def test_rate_limit_honours_a_long_retry_after(monkeypatch):
+    import urllib.error
+    calls, waits = [], []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "600"}, None)
+        return _Resp(b"ok")
+
+    monkeypatch.setattr(DL.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(DL.time, "sleep", waits.append)
+    assert DL._get("https://example.invalid/x", {}, "test") == b"ok"
+    assert waits == [600]                                              # as asked, not cut to MAX_WAIT
+
+
+def test_rate_limits_slow_the_run_down_and_good_downloads_speed_it_up(fake_run, monkeypatch, capsys):
+    photos, att, cache, before = fake_run
+    _players(monkeypatch, 60)
+    pauses = []
+
+    def fake_get(url, params, agent, post=False, timeout=None, retries=None):
+        if url.endswith("/2.jpg"):
+            DL.RATE_LIMITED += 1                                       # _get waited out a 429, then succeeded
+        return _jpeg()
+
+    monkeypatch.setattr(DL, "_get", fake_get)
+    monkeypatch.setattr(DL.time, "sleep", pauses.append)
+    assert DL.main(["--all", "--pause", "1", "--max-pause", "8"]) == 0
+    assert pauses[0] == 2 and pauses[1:50] == [2] * 49                 # doubled after the 429
+    assert pauses[50] < 2 and min(pauses) >= 1                         # back towards --pause after 50 good ones
+    assert len(DL.read_attribution(att)) == 60
+    assert (photos / "1.webp").read_bytes() == before["1.webp"]
