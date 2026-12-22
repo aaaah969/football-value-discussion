@@ -21,12 +21,24 @@ pages, is https://football-player-value-ml.streamlit.app.
 
 For comparison, the graded iteration-1 model (random split, 26 features) reached a median error of 46.4% and R² 0.733.
 
+## Bonus requirements
+
+| Requirement | Where it is |
+|---|---|
+| Skewness and kurtosis, with transformations | [`report/eda_report.html`](report/eda_report.html) section 2 and the app page **Data explorer**: every numeric column before and after square root, log and Yeo-Johnson. Market value goes from skewness 9.62 to 0.55 with the log |
+| Pairplot, PCA, cluster visualization | report sections 4 and 5, and the views *Pairplot* and *PCA and groups* in the app |
+| Automated EDA report or visual dashboard | both: `python scripts/build_eda_report.py` rebuilds the whole report with one command, and the app is the interactive dashboard |
+| Online app or local run instructions | [Run the app](#run-the-app) for local use, and the Streamlit Cloud steps under it for publishing |
+
+The EDA uses only the 2022–2025 development data. The locked 2026 test snapshot is not opened.
+
 ## What is in the repo
 
 | Folder / file | Content |
 |---|---|
 | [`report/project_report.pdf`](report/project_report.pdf) | **the final project report** (28 pages): Tasks 1–4, iteration 3 and the app. Also as `project_report.html` and `project_report.ipynb`, with its tables and figures in `report/report_output/` |
-| `app/` | the Streamlit app: `streamlit_app.py` (entry), `app_pages/fair_value_check.py` and `app_pages/value_predictor.py` (the pages), `fair_value.py`, `fv_charts.py`, `predictor_view.py` and `player_images.py` (tested logic), `assets/` (photo placeholder, `players/` photos and credits), `static/fonts/` (local fonts), `requirements.txt` (what the app needs) |
+| [`report/eda_report.html`](report/eda_report.html) | the automated EDA report (one self-contained file; download it and open it in a browser) |
+| `app/` | the Streamlit app: `streamlit_app.py` (entry), `app_pages/fair_value_check.py`, `app_pages/value_predictor.py` and `app_pages/data_explorer.py` (the pages), `fair_value.py`, `fv_charts.py`, `predictor_view.py`, `eda_view.py` and `player_images.py` (tested logic), `assets/` (photo placeholder, `players/` photos and credits), `static/fonts/` (local fonts), `requirements.txt` (what the app needs) |
 | `.streamlit/config.toml` | the app theme: Modern Analytics (black page, charcoal cards, purple accents), local fonts |
 | `models/fv_*` | what the app reads: every 2026 player with Transfermarkt value, model value, 80% range, verdict, top-6 reasons and value history |
 | `models/it3_lightgbm.txt` · `models/it3_spread.txt` | the trained LightGBM model and the spread model used for the 80% range |
@@ -37,9 +49,10 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 | `ml_pipeline/guard.py` | the test-set guard: freezes a fingerprint of the test rows and refuses a second scoring |
 | `src/` | shared code: `config.py`, `features_v2.py` and `features_v3.py` (snapshot features and their leakage rules), `ranges_v3.py` (80% range), `predictor.py` (scores feature rows with the saved model: value, 80% range, SHAP, input checks), `feature_inputs.py` (new-player and what-if features with the training formulas; club table) |
 | `scripts/build_fair_value_data.py` | reloads the model, checks it reproduces the saved 2026 predictions, and writes `models/fv_*` |
+| `scripts/build_eda_report.py` | builds the automated EDA report, its figures and the files behind the Data explorer page (`models/eda_*`) |
 | `scripts/download_player_images.py` | one-time, online: freely licensed player photos from Wikimedia Commons, matched by player ID via Wikidata |
 | `tests/` | tests for the app logic, the predictor, new-player features, photos and the feature leakage rules |
-| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (67 pages): every report-notebook cell and app file explained line by line, with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
+| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (67 pages): every report-notebook cell and app file explained line by line (written before the Data explorer page, which `report/eda_report.html` explains), with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
 
 ## Run the app
 
@@ -49,7 +62,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app\streamlit_app.py
 ```
 
-The app has two pages, both in the **Modern Analytics** design: pure black page (`#000000`), charcoal cards
+The app has three pages, all in the **Modern Analytics** design: pure black page (`#000000`), charcoal cards
 (`#111111`) with a subtle purple glow, neon purple (`#A855F7`) and violet (`#7C3AED`) accents, white and soft-gray
 text. Colors are set in `.streamlit/config.toml`; the card, glow and player-card styling is `app/ui_theme.py` (plain
 CSS, no external requests). Chart colors were re-stepped for the dark surface and checked with a palette validator:
@@ -76,6 +89,10 @@ names and filtering are unchanged.
     numbers outside the training range are flagged.
   - Both show the estimate, its 80% range (same spread model and range table as the 2026 test) and the six biggest
     SHAP reasons. They are **hypothetical estimates**, not market values.
+
+- **Data explorer** is the interactive side of the EDA report: skewness and kurtosis of any numeric column before and
+  after a transformation, a pairplot of the columns you pick, and PCA with the k-means player groups. It reads the
+  saved `models/eda_*` files and has a button to download the full report.
 
 `app/requirements.txt` (Streamlit, pandas, NumPy, LightGBM) is enough for the app alone.
 
@@ -147,7 +164,7 @@ under *Advanced settings*. Streamlit Cloud installs `app/requirements.txt` and r
 .\.venv\Scripts\python.exe -m pytest tests
 ```
 
-96 tests: the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
+109 tests: the EDA numbers (`test_eda.py`: saved skewness and kurtosis match the data, no 2026 rows used, PCA and groups add up, report is self-contained), the design and flags (`test_ui_theme.py`: theme colors, no external CSS; `test_league_flags.py`: every league has its country's flag, England and Scotland their own, names, IDs and filtering unchanged, flag font bundled locally), model files keep LF line endings (`test_model_files.py`), the test-set lock (`test_test_lock.py`: no PIPELINE.md line reopens a used test set, the 2026 set is used once), app logic and charts (`test_fair_value.py`, `test_predictor_view.py`), leakage rules
 (`test_features_v2.py`, `test_features_v3.py`), the predictor (`test_predictor.py`: the reloaded model reproduces
 all saved 2026 predictions and ranges exactly, SHAP sums to the prediction, unseen categories and out-of-range
 inputs are reported), new-player features (`test_feature_inputs.py`: parity with the training pipeline, required
