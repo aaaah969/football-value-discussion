@@ -44,7 +44,7 @@ def cover() -> str:
     <dt>Iteration 3</dt><dd>116,296 player-snapshots; trained on 2022–2025, tested once on 2026 (19,364 players).
       LightGBM, 41 features. Test: R² 0.876, median error 25.2%, 80% range coverage 78.7%</dd>
     <dt>App</dt><dd>"Fair value check" (Streamlit): Market board, Player view, Can you trust it?</dd>
-    <dt>Code covered</dt><dd><code>report/project_report.ipynb</code> (26 code cells) and <code>app/</code>
+    <dt>Code covered</dt><dd><code>report/project_report.ipynb</code> (27 code cells) and <code>app/</code>
       (4 Python files)</dd>
   </dl>
   <div class="foot">All outputs in this guide are copied from saved runs; nothing was retrained or re-scored to
@@ -80,7 +80,7 @@ dictionaries are shown as an excerpt and explained as a whole.</p>
 <ol class="toc">
 <li><b>Part I. Foundations</b>: problem, data, pipeline, algorithms, validation, metrics, ranges, explanations,
 leakage controls.</li>
-<li><b>Part II. Notebook walkthrough</b>: the 26 code cells of <code>report/project_report.ipynb</code>.</li>
+<li><b>Part II. Notebook walkthrough</b>: the 27 code cells of <code>report/project_report.ipynb</code>.</li>
 <li><b>Part III. App walkthrough</b>: <code>streamlit_app.py</code>, <code>fair_value.py</code>,
 <code>app_pages/fair_value_check.py</code>, <code>fv_charts.py</code>.</li>
 <li><b>Part IV. Viva preparation</b>: {len(QA)} questions with answers, demo script, requirement map,
@@ -335,6 +335,10 @@ QA = [
     ("Is SHAP proof that a feature causes the value?",
      "No. It explains how the model uses the feature. Correlated features share credit, and the model can learn "
      "patterns that are not causal."),
+    ("Where is the confusion matrix (truth table)?",
+     "A confusion matrix is for classification, and this project is regression: it predicts euros, not a class. "
+     "Section 5.6 gives the closest thing: players sorted into four value groups, true against predicted. 89.8% are "
+     "in the right group (always guessing 'under €1M' gives 63.0%). The groups were made for reading only, not for training."),
     ("Where does the model fail?",
      "Young breakouts and players without value history (~50% error on 2025 validation), and some leagues (C1, ARG1 "
      "~43%). 15.5% of 2026 players are off by more than 2×; the worst cases are mostly under-valued young players "
@@ -423,7 +427,8 @@ def checklist() -> str:
         ["Iteration 3: improved, time-based model", "notebook 5.1–5.4; cells 20–23",
          "validation 25.66%; test 25.2%, R² 0.876, coverage 78.7%; all 5 goals met"],
         ["Deployment / app", "notebook 5.5 (cell 24); Part III", "app reads saved predictions; logic tested"],
-        ["Integrity", "notebook 6.1–6.2 (cells 25–26); Part I §9", "58 files unchanged; counters 3 and 1"],
+        ["True vs predicted table", "notebook 5.6 (cell 25)", "89.8% in the true value group; always guessing 'under €1M': 63.0%"],
+        ["Integrity", "notebook 6.1–6.2 (cells 26–27); Part I §9", "58 files unchanged; counters 3 and 1"],
     ]))
     out.append('<h2 class="chapter">Limitations to state in the discussion</h2>')
     out.append(_md('''

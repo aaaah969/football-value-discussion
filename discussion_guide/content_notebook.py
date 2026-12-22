@@ -674,8 +674,45 @@ CELLS = {
                            "and `predictor.py` are not in this discussion repository. The ranges are wide.",
         },
     },
-    # ------------------------------------------------------------------ 6.1 final checks
+    # ------------------------------------------------------------------ 5.6 true vs predicted table
     50: {
+        "summary": "The closest thing to a truth table (confusion matrix) for a model that predicts a number.",
+        "lines": {
+            "1-2": "The edges and names of the four value groups.",
+            "3-4": "Put each player in a group twice: by Transfermarkt's value (true) and by the model's value "
+                   "(predicted). `round()` fixes tiny decimals, so exactly €1M counts as €1–10M; `right=False` "
+                   "puts a value on an edge into the higher group.",
+            "6": "`pd.crosstab` counts the players in every true × predicted pair.",
+            "7": "The same counts as a percentage of each true group (each row adds up to 100%).",
+            "8": "How many groups apart the true and predicted groups are (0 = right group).",
+            "9": "The share of players in the right group.",
+            "11-14": "Copy the counts and add the row total and the share placed right; name rows and columns.",
+            "15-16": "`assert`: stop if a player is missing from the table; then show it.",
+            "18-20": "Print the share in the right group, one group away, and the number two or more away.",
+            "21": "Print the simple comparison: always guessing the biggest group.",
+            "23-24": "Start the picture: darker purple = a larger share of the row.",
+            "25-28": "Write the count and the row percentage in every square; the diagonal is bold.",
+            "29-30": "Group names on both axes.",
+            "31-32": "Title and axis labels.",
+            "33-35": "Remove the grid, tidy the layout, save and show the figure.",
+        },
+        "six": {
+            "what": "Sorts the 19,364 test players into four value groups and counts true group against predicted group.",
+            "why": "The model is **regression**, so it has no truth table of its own. Groups let us read it like a "
+                   "classification result, which is easier to explain.",
+            "output": "**89.8%** in the right group, 10.1% one group away, **6 players** two or more away. Right per "
+                      "group: under €1M 96.9%, €1–10M 79.0%, €10–50M 73.2%, €50M or more 65.9% (85 of 129).",
+            "interpretation": "Rows are the truth, columns the model, and the diagonal is correct. Misses are almost "
+                              "always one group away, and usually too **low**: 1,147 players of €1–10M were placed "
+                              "under €1M, but only 380 went the other way.",
+            "benefit": "Shows in one picture where the model is strong (cheap players) and weak (stars).",
+            "limitations": "89.8% sounds better than it is: 63.0% of players are under €1M, so always guessing that "
+                           "group is already right 63.0% of the time. The group edges are our choice, and a player "
+                           "near an edge can change group after a tiny error. The main metric stays the 25.2% median error.",
+        },
+    },
+    # ------------------------------------------------------------------ 6.1 final checks
+    52: {
         "lines": {
             "1": "Fingerprint every protected file again.",
             "2-3": "List files whose fingerprint changed and files that are new.",
@@ -698,17 +735,17 @@ CELLS = {
         },
     },
     # ------------------------------------------------------------------ 6.2 save outputs
-    52: {
+    54: {
         "lines": {
-            "1-24": "`summary`: the key numbers of each task, iteration 3 and the checks, in one dictionary.",
-            "25": "Save it as `report_summary.json` (indented, UTF-8 so € and accents survive).",
-            "26-28": "Save the three comparison and metric tables as CSV files.",
-            "30-33": "List every file in `report_output/`.",
+            "1-25": "`summary`: the key numbers of each task, iteration 3 and the checks, in one dictionary.",
+            "26": "Save it as `report_summary.json` (indented, UTF-8 so € and accents survive).",
+            "27-30": "Save the comparison, metric and true-vs-predicted tables as CSV files.",
+            "32-35": "List every file in `report_output/`.",
         },
         "six": {
             "what": "Saves the key numbers and tables of the report.",
             "why": "One machine-readable summary for slides, the handbook and the discussion.",
-            "output": "12 files: `feature_review.csv`, 7 figures, 3 metric tables and `report_summary.json`.",
+            "output": "14 files: `feature_review.csv`, 8 figures, 4 result tables and `report_summary.json`.",
             "interpretation": "Everything the report shows is saved and traceable to a file.",
             "benefit": "Numbers can be reused without retyping them, so fewer copy mistakes.",
             "limitations": "A snapshot: if a model changes, the report must be re-run. Some JSON values are "

@@ -25,7 +25,7 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 
 | Folder / file | Content |
 |---|---|
-| [`report/project_report.pdf`](report/project_report.pdf) | **the final project report** (28 pages): Tasks 1–4, iteration 3 and the app. Also as `project_report.html` and `project_report.ipynb`, with its tables and figures in `report/report_output/` |
+| [`report/project_report.pdf`](report/project_report.pdf) | **the final project report** (29 pages): Tasks 1–4, iteration 3, the app and the true vs predicted table (section 5.6). Also as `project_report.html` and `project_report.ipynb`, with its tables and figures in `report/report_output/` |
 | `app/` | the Streamlit app: `streamlit_app.py` (entry), `app_pages/fair_value_check.py` (the page), `fair_value.py` and `fv_charts.py` (tested logic), `requirements.txt` (what the app needs) |
 | `.streamlit/config.toml` | the app theme |
 | `models/fv_*` | what the app reads: every 2026 player with Transfermarkt value, model value, 80% range, verdict, top-6 reasons and value history |
@@ -38,7 +38,7 @@ For comparison, the graded iteration-1 model (random split, 26 features) reached
 | `src/` | shared code: `config.py`, `features_v2.py` and `features_v3.py` (snapshot features and their leakage rules), `ranges_v3.py` (80% range) |
 | `scripts/build_fair_value_data.py` | reloads the model, checks it reproduces the saved 2026 predictions, and writes `models/fv_*` |
 | `tests/` | tests for the app logic and the feature leakage rules |
-| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (67 pages): every report-notebook cell and app file explained line by line, with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
+| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (69 pages): every report-notebook cell and app file explained line by line, with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
 
 ## Run the app
 
