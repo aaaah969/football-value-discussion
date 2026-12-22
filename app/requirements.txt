@@ -1,6 +1,8 @@
 # Streamlit Community Cloud reads this file (it looks next to the entry file first).
-# Only what the Fair value check page needs, pinned to the versions it was built and tested with.
-# The page reads saved predictions (models/fv_*.csv.gz); no model is loaded or run.
+# Pinned to the versions the app was built and tested with.
+# Fair value check reads saved predictions (models/fv_*.csv.gz); Value predictor runs the saved LightGBM model
+# (models/it3_lightgbm.txt), so LightGBM is needed too. No other ML library is used by the app.
 streamlit==1.68.0
 pandas==3.1.2
 numpy==2.4.6
+lightgbm==4.7.0

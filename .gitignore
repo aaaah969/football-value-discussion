@@ -9,3 +9,4 @@ data/*.csv
 data/raw_download/
 # pickles the pipeline scripts write locally
 data/processed/*.pkl
+scripts/.photo_cache/
