@@ -25,7 +25,7 @@ def test_css_makes_no_external_requests():
 
 
 def test_pages_use_the_shared_theme():
-    for page in ("fair_value_check.py", "value_predictor.py"):
+    for page in ("fair_value_check.py", "value_predictor.py", "data_explorer.py"):
         src = (ROOT / "app" / "app_pages" / page).read_text(encoding="utf-8")
         assert "UI.apply()" in src and "UI.footer()" in src
         assert "st.container(border=True" not in src                # every card uses ui_theme.card()
