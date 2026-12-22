@@ -43,13 +43,13 @@ def cover() -> str:
       Test: R² 0.733 (log), median error 46.4%</dd>
     <dt>Iteration 3</dt><dd>116,296 player-snapshots; trained on 2022–2025, tested once on 2026 (19,364 players).
       LightGBM, 41 features. Test: R² 0.876, median error 25.2%, 80% range coverage 78.7%</dd>
-    <dt>App</dt><dd>"Fair value check" (Streamlit): Market board, Player view, Can you trust it?</dd>
-    <dt>Code covered</dt><dd><code>report/project_report.ipynb</code> (27 code cells) and <code>app/</code>
-      (4 Python files)</dd>
+    <dt>App</dt><dd>Streamlit, three pages: Fair value check, Value predictor, Data explorer</dd>
+    <dt>Code covered</dt><dd><code>report/project_report.ipynb</code> (27 code cells) and the
+      "Fair value check" page of <code>app/</code> (4 Python files); the two newer pages in summary</dd>
   </dl>
   <div class="foot">All outputs in this guide are copied from saved runs; nothing was retrained or re-scored to
-    write it. Built by <code>discussion_guide/build_guide.py</code>, which fails if any code line is left
-    unexplained.</div>
+    write it. Built by <code>discussion_guide/build_guide.py</code>, which fails if any line of that code is
+    left unexplained.</div>
 </section>
 """
 
@@ -82,7 +82,8 @@ dictionaries are shown as an excerpt and explained as a whole.</p>
 leakage controls.</li>
 <li><b>Part II. Notebook walkthrough</b>: the 27 code cells of <code>report/project_report.ipynb</code>.</li>
 <li><b>Part III. App walkthrough</b>: <code>streamlit_app.py</code>, <code>fair_value.py</code>,
-<code>app_pages/fair_value_check.py</code>, <code>fv_charts.py</code>.</li>
+<code>app_pages/fair_value_check.py</code>, <code>fv_charts.py</code>; then the Value predictor and Data explorer
+pages in summary.</li>
 <li><b>Part IV. Viva preparation</b>: {len(QA)} questions with answers, demo script, requirement map,
 limitations, references.</li>
 </ol>
@@ -99,7 +100,8 @@ least one year old, and form from the 12 months before the snapshot. Trained on 
 2026: median error 25.2% (copying last year's value: 33.3%), R² 0.876, 80% range coverage 78.7%.
 
 **App.** "Fair value check" compares Transfermarkt's 2026 value with the model's value and range for 19,364 players
-and labels each one below, within or above the range.
+and labels each one below, within or above the range. "Value predictor" runs the saved model on changed or new inputs,
+and "Data explorer" shows the data analysis.
 ''')}
 """
 
@@ -353,9 +355,9 @@ QA = [
      "Not necessarily. Transfermarkt may know about an injury, a contract or form after June 2025 that the data "
      "cannot see. A gap is a question for a scout, not an answer."),
     ("Does the app run the model?",
-     "No. `scripts/build_fair_value_data.py` reloaded the saved model, checked it reproduces the frozen 2026 "
-     "predictions, and wrote the `models/fv_*` tables. The app only reads them, so it is fast and cannot re-score "
-     "the test."),
+     "It depends on the page. Fair value check does not: it reads the `models/fv_*` tables that "
+     "`scripts/build_fair_value_data.py` wrote once. Value predictor does: it runs the saved LightGBM model on inputs "
+     "you change or type in. No page trains a model or computes a score on the 2026 test, so the test stays used once."),
     ("How did you make sure the app and the report agree?",
      "The report's section 5.5 runs the app's own code; the app's logic lives in modules covered by `tests/`; and the "
      "verdict counts (15,275 / 2,267 / 1,822) match between the report and the app."),
@@ -394,7 +396,7 @@ def viva() -> str:
     out.append(_table(["Step", "Action", "What to say"], [
         ["1", "In a terminal at the repository folder: `.\\.venv\\Scripts\\python.exe -m streamlit run "
               "app\\streamlit_app.py` (or VS Code: Run and Debug ▶). Open http://localhost:8501.",
-         "The app reads saved 2026 predictions; it does not train or score."],
+         "Fair value check reads saved 2026 predictions; the app never trains a model."],
         ["2", "Market board with no filter.",
          "19,364 players, 79% inside their range, 2,267 (12%) below, 1,822 (9%) above, typical gap −1%."],
         ["3", "Filter League = Premier League; click a dot far from the diagonal.",
@@ -404,7 +406,10 @@ def viva() -> str:
          "the history is where the model's knowledge stops (12 June 2025)."],
         ["5", "'Can you trust it?'", "25% typical error vs 33% for copying last year, R² 0.88, 78.7% inside the range; "
                                      "16 of 33 leagues in 75–85%; about 1 in 6 off by more than 2×."],
-        ["6", "Open `report/project_report.pdf`, section 5.4.", "Iteration 1 → 3: 46.4% → 25.2% median error."],
+        ["6", "Player view → 'Try a what-if'; change his minutes or goals.",
+         "This page runs the saved model. The amber value is hypothetical, not a market value."],
+        ["7", "Open `report/project_report.pdf`, sections 5.4 and 5.6.",
+         "Iteration 1 → 3: 46.4% → 25.2% median error; 89.8% of players in their true value group."],
     ]))
     out.append(_md('''
 Stop the app with Ctrl+C in the terminal (or Shift+F5 in VS Code). Run the tests with
@@ -426,7 +431,9 @@ def checklist() -> str:
          "conformal 80.0%; calibration gap 0.05; SHAP; 0 groups flagged"],
         ["Iteration 3: improved, time-based model", "notebook 5.1–5.4; cells 20–23",
          "validation 25.66%; test 25.2%, R² 0.876, coverage 78.7%; all 5 goals met"],
-        ["Deployment / app", "notebook 5.5 (cell 24); Part III", "app reads saved predictions; logic tested"],
+        ["Deployment / app", "notebook 5.5 (cell 24); Part III", "three pages; 109 tests"],
+        ["Bonus: skewness, pairplot, PCA, clusters", "`report/eda_report.html`; page Data explorer",
+         "market value skewness 9.62 → 0.55 with the log"],
         ["True vs predicted table", "notebook 5.6 (cell 25)", "89.8% in the true value group; always guessing 'under €1M': 63.0%"],
         ["Integrity", "notebook 6.1–6.2 (cells 26–27); Part I §9", "58 files unchanged; counters 3 and 1"],
     ]))

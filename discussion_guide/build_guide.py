@@ -158,7 +158,7 @@ def notebook_part() -> str:
 
 # --------------------------------------------------------------------------- part III: the app
 def app_part() -> str:
-    out = ['<h1 class="part" id="part3">III. App walkthrough: the "Fair value check" Streamlit app</h1>',
+    out = ['<h1 class="part" id="part3">III. App walkthrough: the Streamlit app</h1>',
            md(CA.INTRO)]
     for f in CA.FILES:
         path = ROOT / f["file"]
@@ -193,6 +193,11 @@ def app_part() -> str:
             gaps = sorted(n for n, l in enumerate(lines, 1) if l.strip() and n not in covered_by_blocks)
             if gaps:
                 raise SystemExit(f'{f["file"]}: lines outside every block: {gaps}')
+    out.append('<h2 class="chapter">The two newer pages, in summary</h2>')
+    for p in CA.NEW_PAGES:
+        out.append(f'<section class="cell"><h3>{html.escape(p["title"])}</h3>{md(p["about"])}')
+        out.append(six_html(p["six"], p["title"]))
+        out.append("</section>")
     return "\n".join(out)
 
 

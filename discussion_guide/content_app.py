@@ -7,9 +7,14 @@ line is inside a block and covered by a note.
 
 INTRO = """
 The app is what we run in the discussion (`streamlit run app/streamlit_app.py`, then open http://localhost:8501).
-It **never trains or scores a model**: it reads the iteration-3 predictions that `scripts/build_fair_value_data.py`
-saved once for all 19,364 players valued in the year to 12 June 2026, and shows them in three views:
-**Market board**, **Player view** and **Can you trust it?**.
+It **never trains a model** and never scores the locked test again. It has three pages:
+
+**1. Fair value check** reads the iteration-3 predictions that `scripts/build_fair_value_data.py` saved once for all
+19,364 players valued in the year to 12 June 2026, and shows them in three views: **Market board**, **Player view** and
+**Can you trust it?**. This page is explained line by line below.
+
+**2. Value predictor** runs the saved model on inputs you change or type in. **3. Data explorer** shows the exploratory
+data analysis. These two pages are summarised, not explained line by line, at the end of this part.
 
 The code is split on purpose: `fair_value.py` (data and logic) and `fv_charts.py` (chart settings) contain no
 Streamlit code, so `tests/test_fair_value.py` can test them; `app_pages/fair_value_check.py` only draws the page.
@@ -23,28 +28,29 @@ FILES = [
         "file": "app/streamlit_app.py",
         "about": "The entry point Streamlit starts. It only sets up the page and the navigation.",
         "blocks": [{
-            "range": (1, 20), "title": "Page setup and navigation",
+            "range": (1, 25), "title": "Page setup and navigation",
             "lines": {
-                "1-6": "Docstring: what the file does, how to run it, and that this repository keeps only the "
-                       "'Fair value check' page, whose logic lives in tested modules.",
-                "7": "Import `Path` to build the path to the page file.",
-                "9": "Import Streamlit, which turns this Python script into a web page.",
-                "11": "`PAGES`: the `app_pages` folder, found from this file's own location, so the app works from "
+                "1-8": "Docstring: what the file does, how to run it, the three pages and the modules that hold "
+                       "their logic and design.",
+                "9": "Import `Path` to build the paths to the page files.",
+                "11": "Import Streamlit, which turns this Python script into a web page.",
+                "13": "`PAGES`: the `app_pages` folder, found from this file's own location, so the app works from "
                       "any terminal folder.",
-                "13": "Browser-tab icon (a football) and a wide layout that uses the full screen width.",
-                "15": "Comment: there is one page, backed by the iteration-3 model's saved 2026 predictions.",
-                "16-19": "`st.navigation` with one `st.Page`: the page file, its title, its icon, `default=True` "
-                         "(opened first), and the menu placed at the top.",
-                "20": "Run the selected page.",
+                "15": "Browser-tab icon (a football) and a wide layout that uses the full screen width.",
+                "17-18": "Comments: Fair value check needs no model; Value predictor runs the saved LightGBM model.",
+                "19-24": "`st.navigation` with three `st.Page` entries: page file, title and icon. `default=True` "
+                         "opens Fair value check first; the menu is placed at the top.",
+                "25": "Run the selected page.",
             },
             "six": {
-                "what": "Configures the browser tab and registers the 'Fair value check' page.",
+                "what": "Configures the browser tab and registers the three pages.",
                 "why": "Streamlit's multipage navigation keeps the entry file tiny; all logic stays in modules "
                        "that can be tested.",
-                "output": "A wide page with a football tab icon and a top menu with one entry, 'Fair value check'.",
-                "interpretation": "Whatever page is selected is executed by `page.run()`; here there is only one.",
-                "benefit": "Adding a page later is one more `st.Page` line (the main repository has two pages).",
-                "limitations": "Navigation for one page is more than needed. It requires a recent Streamlit "
+                "output": "A wide page with a football tab icon and a top menu: Fair value check, Value predictor, "
+                          "Data explorer.",
+                "interpretation": "Whatever page is selected is executed by `page.run()`.",
+                "benefit": "Adding a page is one more `st.Page` line.",
+                "limitations": "It requires a recent Streamlit "
                                "(we pin 1.68.0 in `app/requirements.txt`).",
             },
         }],
@@ -295,19 +301,20 @@ FILES = [
         "about": "The page itself: cached data, page state, the header and the three views.",
         "blocks": [
             {
-                "range": (1, 23), "title": "Imports and page constants",
+                "range": (1, 26), "title": "Imports and page constants",
                 "lines": {
                     "1-5": "Docstring: the page compares Transfermarkt's 2026 values with the model; it scores "
                            "nothing; the logic lives in the tested modules.",
                     "6-10": "Imports: `sys`, `Path`, `pandas`, `streamlit`.",
-                    "12": "Add the `app/` folder to the import path, so the two modules can be imported.",
+                    "12": "Add the `app/` folder to the import path, so the app's own modules can be imported.",
                     "13-14": "Import the logic (`FV`) and chart (`FC`) modules (`noqa` tells the linter the late "
                              "import is intended).",
-                    "16-17": "`VIEWS`: the three views with their icons.",
-                    "18-19": "`BOARDS`: the three player lists.",
-                    "20": "`VALUE_STEPS`: the value slider's steps from €10K to €250M.",
-                    "21-22": "Full age range (15–46) and value range, used as defaults and by Reset.",
-                    "23": "Short verdict texts for the table: '↓ below range', '= within range', '↑ above range'.",
+                    "15-17": "Import the league flags (`LF`), the local player photos (`PI`) and the shared look (`UI`).",
+                    "19-20": "`VIEWS`: the three views with their icons.",
+                    "21-22": "`BOARDS`: the three player lists.",
+                    "23": "`VALUE_STEPS`: the value slider's steps from €10K to €250M.",
+                    "24-25": "Full age range (15–46) and value range, used as defaults and by Reset.",
+                    "26": "Short verdict texts for the table: '↓ below range', '= within range', '↑ above range'.",
                 },
                 "six": {
                     "what": "Imports the modules and defines the page's fixed options.",
@@ -319,13 +326,15 @@ FILES = [
                 },
             },
             {
-                "range": (26, 53), "title": "Cached data",
+                "range": (29, 62), "title": "Cached data",
                 "lines": {
-                    "26": "Section marker comment.",
-                    "27-49": "Five loaders wrapped in `@st.cache_data`: each file is read once per server and then "
+                    "29": "Section marker comment.",
+                    "30-52": "Five loaders wrapped in `@st.cache_data`: each file is read once per server and then "
                              "reused for every visitor and every click.",
-                    "52": "`P`: the player table; `NAMES`: the league names.",
-                    "53": "`LEAGUES_BY_SIZE`: league codes sorted by total value, for the league filter list.",
+                    "55-57": "`photo_credits`: the photographer and licence of each player photo, also cached.",
+                    "60": "`P`: the player table; `NAMES`: the league names.",
+                    "61": "`FLAGS`: league names with the country's flag, for display only; filters use the codes.",
+                    "62": "`LEAGUES_BY_SIZE`: league codes sorted by total value, for the league filter list.",
                 },
                 "six": {
                     "what": "Loads the saved tables once and keeps them in memory.",
@@ -340,21 +349,21 @@ FILES = [
                 },
             },
             {
-                "range": (56, 117), "title": "Page state and callbacks",
+                "range": (65, 126), "title": "Page state and callbacks",
                 "lines": {
-                    "56": "Section marker comment.",
-                    "57-61": "`init_state`: on first load, open the player given in the URL (`?player=123`) if it "
+                    "65": "Section marker comment.",
+                    "66-70": "`init_state`: on first load, open the player given in the URL (`?player=123`) if it "
                              "is a valid id; otherwise no player.",
-                    "62-64": "Start with no league, position or verdict filter.",
-                    "67-73": "`open_player`: remember the player, switch to the player view and put the id in the "
+                    "71-73": "Start with no league, position or verdict filter.",
+                    "76-82": "`open_player`: remember the player, switch to the player view and put the id in the "
                              "URL (so the link can be shared).",
-                    "76-80": "`on_scatter_select`: when a dot is clicked, find which player it is and open him.",
-                    "83-91": "`on_league_select`: clicking a league bar filters on that league; clicking it again "
+                    "85-89": "`on_scatter_select`: when a dot is clicked, find which player it is and open him.",
+                    "92-100": "`on_league_select`: clicking a league bar filters on that league; clicking it again "
                              "removes the filter.",
-                    "94-97": "`on_table_click`: the 'Open' button of a table row opens that player.",
-                    "100-101": "`on_pick`: choosing a search result opens that player.",
-                    "104-106": "`reset_filters`: clear all filters and reset the age and value sliders.",
-                    "109-117": "`card_header`: a bold title with an optional caption on the left and a slot for "
+                    "103-106": "`on_table_click`: the 'Open' button of a table row opens that player.",
+                    "109-110": "`on_pick`: choosing a search result opens that player.",
+                    "113-115": "`reset_filters`: clear all filters and reset the age and value sliders.",
+                    "118-126": "`card_header`: a bold title with an optional caption on the left and a slot for "
                                "controls on the right.",
                 },
                 "six": {
@@ -370,13 +379,13 @@ FILES = [
                 },
             },
             {
-                "range": (120, 129), "title": "Header and view switch",
+                "range": (129, 139), "title": "Header and view switch",
                 "lines": {
-                    "120": "Initialise the state before drawing anything.",
-                    "122": "Section marker comment.",
-                    "123": "Page title.",
-                    "124-127": "Intro sentence with the number of players, the reference date and the 80% range.",
-                    "128-129": "The three-way view switch, kept in the URL (`bind='query-params'`) so a link opens "
+                    "129": "Initialise the state before drawing anything.",
+                    "131": "Section marker comment.",
+                    "132-133": "Apply the shared dark design and draw the page title.",
+                    "134-137": "Intro sentence with the number of players, the reference date and the 80% range.",
+                    "138-139": "The three-way view switch, kept in the URL (`bind='query-params'`) so a link opens "
                                "the same view.",
                 },
                 "six": {
@@ -392,15 +401,15 @@ FILES = [
                 },
             },
             {
-                "range": (132, 167), "title": "Market board: filters and KPI tiles",
+                "range": (142, 177), "title": "Market board: filters and KPI tiles",
                 "lines": {
-                    "132-133": "Section marker comment and the start of the `market_board` view.",
-                    "134-144": "One row of controls: league list, position and verdict pills, an 'Age and value' "
+                    "142-143": "Section marker comment and the start of the `market_board` view.",
+                    "144-154": "One row of controls: league list, position and verdict pills, an 'Age and value' "
                                "pop-over with two sliders, and a Reset button.",
-                    "146-149": "Build the `Filters` object from the widgets, filter the players and write the "
+                    "156-159": "Build the `Filters` object from the widgets, filter the players and write the "
                                "caption in words.",
-                    "150-153": "If nothing matches, explain how to fix it and stop this view.",
-                    "155-167": "Five KPI tiles (players, inside range, below, above, typical gap), each with a help "
+                    "160-163": "If nothing matches, explain how to fix it and stop this view.",
+                    "165-177": "Five KPI tiles (players, inside range, below, above, typical gap), each with a help "
                                "tooltip.",
                 },
                 "six": {
@@ -415,14 +424,14 @@ FILES = [
                 },
             },
             {
-                "range": (169, 186), "title": "Market board: scatter and league bars",
+                "range": (179, 196), "title": "Market board: scatter and league bars",
                 "lines": {
-                    "169": "Two columns: a wider one for the scatter, a narrower one for the leagues.",
-                    "170-172": "Card title and caption for the scatter.",
-                    "173-174": "Build the scatter options and keep the source table to map clicks back to players.",
-                    "175-177": "Draw the interactive chart; `alt` gives a text description for screen readers.",
-                    "178-183": "League card: the league table, its top 25 leagues, and the order used to map clicks.",
-                    "184-186": "Draw the stacked league bars, with a height that grows with the number of leagues.",
+                    "179": "Two columns: a wider one for the scatter, a narrower one for the leagues.",
+                    "180-182": "Card title and caption for the scatter.",
+                    "183-184": "Build the scatter options and keep the source table to map clicks back to players.",
+                    "185-187": "Draw the interactive chart; `alt` gives a text description for screen readers.",
+                    "188-193": "League card: the league table, its top 25 leagues, and the order used to map clicks.",
+                    "194-196": "Draw the stacked league bars, with a height that grows with the number of leagues.",
                 },
                 "six": {
                     "what": "Shows every player as a dot (model value vs Transfermarkt value) and the verdict mix of "
@@ -438,22 +447,25 @@ FILES = [
                 },
             },
             {
-                "range": (188, 225), "title": "Market board: player lists",
+                "range": (198, 252), "title": "Market board: player lists",
                 "lines": {
-                    "188-191": "Card title and caption explaining the €1M floor and the gap.",
-                    "192-193": "Switch between Biggest discounts / Biggest premiums / Most valuable.",
-                    "194-197": "Rank the filtered players (top 100); if none, say so and stop.",
-                    "198": "Remember the player ids in table order, for the 'Open' buttons.",
-                    "199-205": "Build the table: open button, player, club, league, position, age, Transfermarkt "
+                    "198-201": "Card title and caption explaining the €1M floor and the gap.",
+                    "202-203": "Switch between Biggest discounts / Biggest premiums / Most valuable.",
+                    "204-207": "Rank the filtered players (top 100); if none, say so and stop.",
+                    "208": "Remember the player ids in table order, for the 'Open' buttons.",
+                    "209": "Show the first six players of the list as photo cards.",
+                    "210-216": "Build the table: open button, player, club, league, position, age, Transfermarkt "
                                "value, model value, range low/high, gap and verdict.",
-                    "206-207": "For discounts and premiums, add the 'Outside range' factor.",
-                    "208-225": "Show the table with formats (compact euros, %, ×factor), pinned name columns and a "
+                    "217-218": "For discounts and premiums, add the 'Outside range' factor.",
+                    "219-236": "Show the table with formats (compact euros, %, ×factor), pinned name columns and a "
                                "clickable 'Open' button per row.",
+                    "239-252": "`featured_cards`: six cards with photo, club, market value, model value and gap; "
+                               "'Open' shows that player.",
                 },
                 "six": {
                     "what": "Lists the players worth a closer look.",
                     "why": "A scout wants names, not only charts.",
-                    "output": "A sortable table of up to 100 players with values, range, gap, outside factor and "
+                    "output": "Six player cards, then a sortable table of up to 100 players with values, range, gap, outside factor and "
                               "verdict.",
                     "interpretation": "The top of the discounts list is not 'the best bargain' but 'the value the "
                                       "data finds most surprising'.",
@@ -463,20 +475,23 @@ FILES = [
                 },
             },
             {
-                "range": (228, 263), "title": "Player view: search, examples and header",
+                "range": (255, 303), "title": "Player view: search, examples and header",
                 "lines": {
-                    "228-229": "Section marker comment and the start of the `player_view` view.",
-                    "230-239": "A live search box; matches appear in a pick list; no match → a short message.",
-                    "241-250": "No player selected yet: a hint and seven example players (3 most valuable, 2 "
+                    "255-256": "Section marker comment and the start of the `player_view` view.",
+                    "257-266": "A live search box; matches appear in a pick list; no match → a short message.",
+                    "268-277": "No player selected yet: a hint and seven example players (3 most valuable, 2 "
                                "biggest discounts and 2 biggest premiums worth €5M+).",
-                    "252-253": "The selected player's row and verdict.",
-                    "254-262": "Name as a heading and badges: verdict, club, league, role and age, nationality.",
-                    "263": "The two-sentence player story.",
+                    "279-280": "The selected player's row and verdict.",
+                    "281-287": "Left column: the player card with photo (or a placeholder), role, age, both values and "
+                               "the photo credit.",
+                    "288-303": "Right column: name, badges (verdict, club, league, role and age, nationality), the "
+                               "two-sentence story, and a 'Try a what-if' button that opens this player in the "
+                               "Value predictor.",
                 },
                 "six": {
                     "what": "Finds a player and introduces him.",
                     "why": "The discussion often starts from a famous name.",
-                    "output": "A header with the name, coloured verdict badge and grey fact badges, then the story "
+                    "output": "A photo card and a header with the name, coloured verdict badge and grey fact badges, then the story "
                               "sentence.",
                     "interpretation": "The verdict badge colour matches the board (blue/grey/red).",
                     "benefit": "Examples make the page usable without typing.",
@@ -484,15 +499,15 @@ FILES = [
                 },
             },
             {
-                "range": (265, 299), "title": "Player view: range rail, numbers, reasons and history",
+                "range": (305, 339), "title": "Player view: range rail, numbers, reasons and history",
                 "lines": {
-                    "265-271": "'Where his value sits': the range rail chart (the model's 80% band, the model value, "
+                    "305-311": "'Where his value sits': the range rail chart (the model's 80% band, the model value, "
                                "and Transfermarkt's value as a pin, on a log scale).",
-                    "273-279": "Four tiles: Transfermarkt value, model value, 80% range, gap.",
-                    "281": "Two columns of equal width.",
-                    "282-289": "'Why the model says €...': the six biggest reasons as bars, starting from a typical "
+                    "313-319": "Four tiles: Transfermarkt value, model value, 80% range, gap.",
+                    "321": "Two columns of equal width.",
+                    "322-329": "'Why the model says €...': the six biggest reasons as bars, starting from a typical "
                                "player's value.",
-                    "290-299": "'Transfermarkt value over time': the valuation history with the dashed line where "
+                    "330-339": "'Transfermarkt value over time': the valuation history with the dashed line where "
                                "the model's knowledge stops, or a note if there is no history.",
                 },
                 "six": {
@@ -508,13 +523,13 @@ FILES = [
                 },
             },
             {
-                "range": (301, 316), "title": "Player view: the data behind it",
+                "range": (341, 356), "title": "Player view: the data behind it",
                 "lines": {
-                    "301-302": "A card titled 'The data behind it'.",
-                    "303-313": "A small table: last-12-month games, minutes, goals and assists; the value a year "
+                    "341-342": "A card titled 'The data behind it'.",
+                    "343-353": "A small table: last-12-month games, minutes, goals and assists; the value a year "
                                "earlier (or 'none'); the range group (experienced, no history, young); and the "
                                "meaning of his verdict.",
-                    "314-316": "A caption reminding that a gap is a question, not an answer, and that about 2 in 10 "
+                    "354-356": "A caption reminding that a gap is a question, not an answer, and that about 2 in 10 "
                                "players fall outside their range by design.",
                 },
                 "six": {
@@ -528,16 +543,16 @@ FILES = [
                 },
             },
             {
-                "range": (319, 363), "title": "'Can you trust it?' view",
+                "range": (359, 403), "title": "'Can you trust it?' view",
                 "lines": {
-                    "319-320": "Section marker comment and the start of the `trust_view` view.",
-                    "321-324": "Load the honesty numbers and explain how the model was trained and tested once.",
-                    "325-333": "Four tiles: typical error 2026, copying last year's value, R² (log), share inside "
+                    "359-360": "Section marker comment and the start of the `trust_view` view.",
+                    "361-364": "Load the honesty numbers and explain how the model was trained and tested once.",
+                    "365-373": "Four tiles: typical error 2026, copying last year's value, R² (log), share inside "
                                "the 80% range.",
-                    "335-344": "Left card: error bars (old model, copy last year, validation, 2026 test) and "
+                    "375-384": "Left card: error bars (old model, copy last year, validation, 2026 test) and "
                                "coverage per player type.",
-                    "345-352": "Right card: coverage per league (200+ players), with how many land in 75–85%.",
-                    "354-363": "'Limits': four honest bullet points (1 in 6 off by more than 2×, a gap is not a "
+                    "385-392": "Right card: coverage per league (200+ players), with how many land in 75–85%.",
+                    "394-403": "'Limits': four honest bullet points (1 in 6 off by more than 2×, a gap is not a "
                                "mispricing, per-league ranges not promised, the old model is in the report).",
                 },
                 "six": {
@@ -553,9 +568,10 @@ FILES = [
                 },
             },
             {
-                "range": (366, 366), "title": "Show the selected view",
+                "range": (406, 407), "title": "Show the selected view",
                 "lines": {
-                    "366": "Pick the function of the selected view from a dictionary and run it.",
+                    "406": "Pick the function of the selected view from a dictionary and run it.",
+                    "407": "Draw the footer with the photo and flag credits.",
                 },
                 "six": {
                     "what": "Draws the view chosen with the switch.",
@@ -577,31 +593,32 @@ FILES = [
                  "can be tested. Most lines are styling, so each chart is shown as an excerpt.",
         "blocks": [
             {
-                "range": (1, 30), "title": "Colours and shared helpers",
+                "range": (1, 35), "title": "Colours and shared helpers",
                 "lines": {
                     "1-7": "Docstring: one meaning per colour: verdict blue/grey/red, model violet, Transfermarkt "
                            "grey.",
                     "9-15": "Imports; `fair_value` is reused for verdicts and formatting.",
-                    "17-23": "Colour constants and shared grid, legend and grid-line styles.",
-                    "26-29": "`_log_bounds`: axis limits for a log axis: round down/up to whole powers of ten "
+                    "17-27": "Colour constants and shared grid, legend and grid-line styles.",
+                    "31-34": "`_log_bounds`: axis limits for a log axis: round down/up to whole powers of ten "
                              "around the data, with some padding.",
                 },
                 "six": {
                     "what": "Sets the colour rules and a helper for log-scale axes.",
                     "why": "Market values span €10K to €200M; only a log axis shows them all readably.",
-                    "output": "Consistent colours and axes in all six charts.",
-                    "interpretation": "Violet always means 'the model', grey always means 'Transfermarkt history'.",
+                    "output": "Consistent colours and axes in all charts.",
+                    "interpretation": "Purple always means 'the model', grey 'Transfermarkt history', amber 'a hypothetical "
+                                      "estimate'. The steps were chosen for the dark page.",
                     "benefit": "Users learn the colour code once.",
                     "limitations": "Log axes need explaining to a non-technical audience.",
                 },
             },
             {
-                "range": (32, 94), "show": (36, 45), "title": "range_rail: the player's range",
+                "range": (37, 100), "show": (41, 50), "title": "range_rail: the player's range",
                 "lines": {
-                    "32-33": "Section comment and the names of the two lanes: 'Transfermarkt' and 'Model range'.",
-                    "36-45": "Read the range, model value and Transfermarkt value (and last year's value), then set "
+                    "37-38": "Section comment and the names of the two lanes: 'Transfermarkt' and 'Model range'.",
+                    "41-50": "Read the range, model value and Transfermarkt value (and last year's value), then set "
                              "log limits around them.",
-                    "46-93": "Draw the 80% band as a thick violet line with dashed edges, the model value as a "
+                    "51-99": "Draw the 80% band as a thick violet line with dashed edges, the model value as a "
                              "bar mark, Transfermarkt's value as a pin coloured by verdict, and (if known) a dotted "
                              "arrow from last year's value.",
                 },
@@ -616,13 +633,13 @@ FILES = [
                 },
             },
             {
-                "range": (96, 153), "show": (97, 110), "title": "market_scatter and selected_player",
+                "range": (102, 160), "show": (103, 116), "title": "market_scatter and selected_player",
                 "lines": {
-                    "97-107": "Build a source table (model value, Transfermarkt value, name, club, gap, verdict, id).",
-                    "108-127": "One scatter series per verdict (within drawn small and faint) plus the dashed "
+                    "103-113": "Build a source table (model value, Transfermarkt value, name, club, gap, verdict, id).",
+                    "114-133": "One scatter series per verdict (within drawn small and faint) plus the dashed "
                                "diagonal 'Transfermarkt = model'.",
-                    "128-140": "Log axes, tooltips, zoom with the mouse wheel; return the option and the source.",
-                    "143-153": "`selected_player`: turn a clicked dot (series name + position) back into a player id.",
+                    "134-147": "Log axes, tooltips, zoom with the mouse wheel; return the option and the source.",
+                    "150-160": "`selected_player`: turn a clicked dot (series name + position) back into a player id.",
                 },
                 "six": {
                     "what": "Builds the market scatter and maps clicks back to players.",
@@ -634,10 +651,10 @@ FILES = [
                 },
             },
             {
-                "range": (156, 205), "show": (157, 166), "title": "league_bars and reason_bars",
+                "range": (163, 214), "show": (164, 173), "title": "league_bars and reason_bars",
                 "lines": {
-                    "157-179": "100% stacked bars per league (biggest league on top); height grows 22 px per league.",
-                    "183-205": "Reason bars: the push of each reason on the log scale, labelled with its ×factor, "
+                    "164-187": "100% stacked bars per league (biggest league on top); height grows 22 px per league.",
+                    "191-214": "Reason bars: the push of each reason on the log scale, labelled with its ×factor, "
                                "darker when it raises the value and lighter when it lowers it.",
                 },
                 "six": {
@@ -651,12 +668,12 @@ FILES = [
                 },
             },
             {
-                "range": (208, 287), "show": (209, 215), "title": "history_chart, error_bars and coverage_bars",
+                "range": (217, 299), "show": (218, 224), "title": "history_chart, error_bars and coverage_bars",
                 "lines": {
-                    "209-239": "Value history as a step line, a dashed line at 12 June 2025 ('model's value history "
+                    "218-249": "Value history as a step line, a dashed line at 12 June 2025 ('model's value history "
                                "ends'), and the 2026 model value with its range.",
-                    "243-263": "Error bars: old model 46.4%, copy last year, validation and 2026 test errors.",
-                    "266-287": "Coverage per league as dots (the axis starts at 50%, so bars would mislead) with the "
+                    "253-274": "Error bars: old model 46.4%, copy last year, validation and 2026 test errors.",
+                    "277-299": "Coverage per league as dots (the axis starts at 50%, so bars would mislead) with the "
                                "75–85% target zone and an 80% line.",
                 },
                 "six": {
@@ -669,6 +686,63 @@ FILES = [
                     "limitations": "The iteration-1 error (46.4%) is typed in as a fixed number.",
                 },
             },
+            {
+                "range": (302, 345), "show": (307, 314), "title": "estimate_rail: used by the Value predictor",
+                "lines": {
+                    "302-304": "Amber marks a hypothetical estimate, so it is never mistaken for a real value.",
+                    "307-340": "`estimate_rail`: one lane per estimate with its 80% range on one log euro axis, plus "
+                               "an optional Transfermarkt pin.",
+                    "343-345": "`estimate_height`: the chart grows with the number of lanes.",
+                },
+                "six": {
+                    "what": "Draws a what-if estimate next to the recorded model value.",
+                    "why": "The effect of a change is easiest to see on one shared axis.",
+                    "output": "Up to three lanes: What-if (amber), Model as recorded (purple), Transfermarkt (pin).",
+                    "interpretation": "The distance between the amber and purple marks is the effect of the change.",
+                    "benefit": "Real and hypothetical numbers stay clearly apart.",
+                    "limitations": "It shows the model's answer, not what would really happen to the player.",
+                },
+            },
         ],
+    },
+]
+
+# Pages added later: summarised, not explained line by line.
+NEW_PAGES = [
+    {
+        "title": "Value predictor (app/app_pages/value_predictor.py)",
+        "about": "Two modes: **What-if for a player** and **New player**. The scoring is in `src/predictor.py`, the 41 "
+                 "features are built by `src/feature_inputs.py`, and the wording is in `app/predictor_view.py`.",
+        "six": {
+            "what": "Runs the saved LightGBM model on a player's numbers after you change them, or on a player you "
+                    "describe in a form.",
+            "why": "To answer 'what would the model say if he had played more?' and to value a player who is not in the "
+                   "data.",
+            "output": "A hypothetical value, its 80% range and the six biggest SHAP reasons, next to the recorded "
+                      "model value and Transfermarkt's value.",
+            "interpretation": "Compare the what-if with the **recorded model value**: the difference is the effect of "
+                              "the change on the model, not on the real market.",
+            "benefit": "Makes the model testable by hand. `tests/test_predictor.py` checks that the reloaded model "
+                       "gives exactly the saved 2026 predictions; no score is computed, so the test stays used once.",
+            "limitations": "Trees cannot extrapolate: numbers outside the training range are flagged and answered as "
+                           "the nearest edge. Players without value history have about 55% median error in validation.",
+        },
+    },
+    {
+        "title": "Data explorer (app/app_pages/data_explorer.py)",
+        "about": "The interactive side of `report/eda_report.html`, built by `scripts/build_eda_report.py` from the "
+                 "2022–2025 data only (96,932 rows). The chart logic is in `app/eda_view.py`.",
+        "six": {
+            "what": "Shows skewness and kurtosis before and after a transformation, a pairplot, and PCA with player "
+                    "groups.",
+            "why": "To see the shape of the data and to show why the value is modelled on a log scale.",
+            "output": "Market value: skewness **9.62** raw, **0.55** after `log(1 + x)`; kurtosis 145.7 → 0.4.",
+            "interpretation": "Raw values have a very long right tail (a few stars). After the log the shape is close "
+                              "to symmetric. The 8.07 in the report is iteration 1's single 2026 table; 9.62 is the "
+                              "2022–2025 rows.",
+            "benefit": "Covers the bonus requirements (skewness, pairplot, PCA, clusters) and opens offline.",
+            "limitations": "It describes the data and does not change the model. The dots are a random sample of 1,500 "
+                           "players from 2025.",
+        },
     },
 ]

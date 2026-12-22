@@ -52,7 +52,7 @@ The EDA uses only the 2022–2025 development data. The locked 2026 test snapsho
 | `scripts/build_eda_report.py` | builds the automated EDA report, its figures and the files behind the Data explorer page (`models/eda_*`) |
 | `scripts/download_player_images.py` | one-time, online: freely licensed player photos from Wikimedia Commons, matched by player ID via Wikidata |
 | `tests/` | tests for the app logic, the predictor, new-player features, photos and the feature leakage rules |
-| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (69 pages): every report-notebook cell and app file explained line by line (written before the Data explorer page, which `report/eda_report.html` explains), with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
+| [`discussion_guide/`](discussion_guide/Football_Value_ML_Discussion_Guide.pdf) | **the student discussion guide** (72 pages): every report-notebook cell and app file explained line by line (the Value predictor and Data explorer pages in summary), with What / Why / Output / Interpretation / Benefit / Limitations, plus viva questions. Rebuild with `python discussion_guide/build_guide.py` (needs Chrome or Edge) |
 
 ## Run the app
 

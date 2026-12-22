@@ -260,7 +260,7 @@ def error_bars(results: dict, comparison: pd.DataFrame) -> dict[str, Any]:
                           val.loc["LightGBM tuned", "median APE (%)"] / 100, results["median APE %"] / 100],
     })
     src["typical error"] = src["typical error"].round(3)          # labels read 46.4%, 33.3%, ...
-    colors = [NEUTRAL, NEUTRAL, MODEL_BAND.replace("0.22", "0.55"), MODEL]
+    colors = [NEUTRAL, NEUTRAL, MODEL_BAND.replace("0.24", "0.55"), MODEL]
     return {
         "textStyle": _TEXT,
         "dataset": {"source": src},
